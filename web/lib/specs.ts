@@ -264,3 +264,30 @@ export function documentNote(spec: Spec, kind: SpecDocument): string | null {
     ? `This is the roadmap without the edits waiting on ${spec.waiting.branch}; Jig leaves them out.`
     : null;
 }
+
+/** A spec's label in the list, made from its id: separators become spaces and the first letter is upper-case, the rest as written. */
+export const specLabel = (id: string): string => {
+  const words = id.replace(/[-_]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/**
+ * What a spec's tooltip says, line by line: its title (the id without one), how far its roadmap went in Jig's numbers,
+ * its epic and priority when it has them, and whether it can be closed.
+ */
+export function specDetails(spec: Spec): {
+  title: string;
+  progress: string;
+  kind: string | null;
+  close: boolean;
+} {
+  const { progress } = shownRoadmap(spec);
+  return {
+    title: spec.title ?? spec.id,
+    progress: progress
+      ? `${progress.done} of ${progress.total} roadmap items done${progress.total > 0 ? ` · ${Math.round((progress.done / progress.total) * 100)}%` : ''}`
+      : 'No roadmap progress',
+    kind: kind(spec) || null,
+    close: complete(spec),
+  };
+}

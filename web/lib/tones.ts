@@ -48,6 +48,9 @@ export const badFill = 'bg-red-600 text-white';
 /** Done as a filled bar, a roadmap's progress. */
 export const doneFill = 'bg-emerald-500';
 
+/** Done as a drawn stroke, a roadmap's progress ring: the arc takes the text colour, so the SVG strokes `currentColor`. */
+export const doneStroke = 'text-emerald-500';
+
 /** In progress as a fill, its column's stripe and the In work lane's, and the latest event of a task's timeline. */
 export const inProgressFill = 'bg-sky-500';
 
