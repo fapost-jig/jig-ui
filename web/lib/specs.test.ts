@@ -18,6 +18,8 @@ import {
   openingPhase,
   shownFog,
   shownRoadmap,
+  specDetails,
+  specLabel,
   summaryOf,
   waitingItems,
   waitingState,
@@ -405,5 +407,57 @@ describe("a spec's description and documents", () => {
     expect(documentNote(partial({ waiting }), 'roadmap')).toContain('spec/shop');
     expect(documentNote(partial({ waiting }), 'spec')).toBeNull();
     expect(documentNote(partial({}), 'roadmap')).toBeNull();
+  });
+});
+
+describe('specLabel', () => {
+  it.each([
+    ['extension-docs', 'Extension docs'],
+    ['ai-solution', 'Ai solution'],
+    ['snake_case_id', 'Snake case id'],
+    ['a--b', 'A b'],
+    ['jig-UI', 'Jig UI'],
+    ['x', 'X'],
+  ])('%s is %s', (id, label) => {
+    expect(specLabel(id)).toBe(label);
+  });
+});
+
+describe('specDetails', () => {
+  const made = (progress: Spec['progress'], extra: Partial<Spec> = {}): Spec => ({
+    id: 'extension-docs',
+    title: null,
+    summary: null,
+    missingFiles: [],
+    release: null,
+    epic: null,
+    progress,
+    phases: [],
+    waiting: null,
+    queue: null,
+    ...extra,
+  });
+
+  it('gives the title, the roadmap count with a rounded percent, and nothing else for a plain spec', () => {
+    expect(specDetails(made({ done: 1, total: 6, filed: 0, fog: 0 }, { title: 'Docs for the extension' }))).toEqual({
+      title: 'Docs for the extension',
+      progress: '1 of 6 roadmap items done · 17%',
+      kind: null,
+      close: false,
+    });
+  });
+
+  it('falls back to the id for a title, and says so when there is no progress', () => {
+    expect(specDetails(made(null))).toEqual({ title: 'extension-docs', progress: 'No roadmap progress', kind: null, close: false });
+  });
+
+  it('leaves out the percent of an empty roadmap', () => {
+    expect(specDetails(made({ done: 0, total: 0, filed: 0, fog: 0 })).progress).toBe('0 of 0 roadmap items done');
+  });
+
+  it('names epic and priority, and that a complete spec can be closed', () => {
+    const epic = { branch: 'epic/x', state: 'open', checkedOut: false, missing: false, fetched: false } as const;
+    const details = specDetails(made({ done: 2, total: 2, filed: 0, fog: 0 }, { epic, queue: { priority: 1 } as Spec['queue'] }));
+    expect(details).toMatchObject({ progress: '2 of 2 roadmap items done · 100%', kind: 'epic · P1', close: true });
   });
 });

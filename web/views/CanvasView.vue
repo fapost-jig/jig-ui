@@ -33,6 +33,7 @@
   import GroupPanel from '@/components/GroupPanel.vue';
   import ProjectCard from '@/components/ProjectCard.vue';
   import ProgressBar from '@/components/ProgressBar.vue';
+  import ProgressRing from '@/components/ProgressRing.vue';
   import ProjectList from '@/components/ProjectList.vue';
   import ProjectMark from '@/components/ProjectMark.vue';
   import PrStatus from '@/components/PrStatus.vue';
@@ -423,7 +424,7 @@
 
     <CanvasSection
       title="SpecList"
-      note="the Specs view's list: one chosen, an epic with its priority, a roadmap without progress, a complete spec last; type to search"
+      note="the Specs view's list: a progress ring and the id in words, one chosen in bold; hover or focus a row for its title, count, epic and priority; a complete spec last; type to search"
     >
       <SpecList :specs="[...specs, completeSpec]" :chosen="chosenSpec" class="w-60" @choose="(id) => (chosenSpec = id)" />
     </CanvasSection>
@@ -1018,6 +1019,23 @@
         :done="done!"
         :total="total!"
       />
+    </CanvasSection>
+
+    <CanvasSection title="ProgressRing" note="none, part, all, an empty roadmap, no progress">
+      <div class="flex items-center gap-4">
+        <ProgressRing
+          v-for="[done, total] in [
+            [0, 4],
+            [3, 9],
+            [5, 5],
+            [0, 0],
+            [null, null],
+          ]"
+          :key="`${done}/${total}`"
+          :done="done"
+          :total="total"
+        />
+      </div>
     </CanvasSection>
 
     <CanvasSection

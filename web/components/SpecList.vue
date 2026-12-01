@@ -1,17 +1,17 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue';
   import type { Spec } from '@/api';
-  import { Badge } from '@/components/ui/badge';
   import { Input } from '@/components/ui/input';
-  import { complete, kind, listed, matchingSpecs, shownRoadmap } from '@/lib/specs';
-  import { toneText } from '@/lib/tones';
+  import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+  import { listed, matchingSpecs, shownRoadmap, specDetails, specLabel } from '@/lib/specs';
   import GroupPanel from './GroupPanel.vue';
-  import ProgressBar from './ProgressBar.vue';
+  import ProgressRing from './ProgressRing.vue';
 
   /**
-   * The project's specs on a panel of their own, each a button that shows the spec beside the list; `chosen` is the one
-   * shown, a white card on the panel's tint. A spec's title stands whole, wrapping; a complete spec goes last and says it
-   * can be closed.
+   * The project's specs on a panel of their own, each a one-line button: a ring of its roadmap's progress and its id in
+   * words ("Extension docs"); `chosen` is the one shown, a white card on the panel's tint with its label in bold. The rest
+   * — the title, the roadmap count, epic and priority, and that a complete spec can be closed — is in a tooltip on hover
+   * and focus; a complete spec goes last.
    */
   const props = defineProps<{
     specs: Spec[];
@@ -31,34 +31,38 @@
     <nav aria-label="Specs" class="flex min-h-0 flex-col gap-2 p-2">
       <Input v-model="query" type="search" class="bg-card dark:bg-background" placeholder="Find a spec…" aria-label="Find a spec" />
       <p v-if="shown.length === 0" class="px-2 text-muted-foreground">No spec is called that.</p>
-      <ul v-else class="flex min-h-0 flex-col overflow-y-auto">
-        <li v-for="spec in shown" :key="spec.id" class="border-b border-border last:border-b-0">
-          <button
-            type="button"
-            class="flex w-full flex-col gap-1.5 rounded-md px-2 py-2 text-left"
-            :class="
-              spec.id === chosen ? 'bg-card shadow-xs ring-1 ring-border dark:bg-foreground/12 dark:ring-foreground/25' : 'hover:bg-card/60'
-            "
-            :aria-current="spec.id === chosen ? 'true' : undefined"
-            @click="emit('choose', spec.id)"
-          >
-            <span class="text-xs leading-snug break-words" :class="spec.id === chosen && 'font-semibold'">{{ spec.title ?? spec.id }}</span>
-            <span v-if="kind(spec) || shownRoadmap(spec).progress" class="flex items-center gap-1.5">
-              <Badge v-if="kind(spec)" variant="secondary" class="shrink-0">{{ kind(spec) }}</Badge>
-              <Badge v-if="complete(spec)" variant="outline" class="shrink-0" :class="toneText.attention">close it</Badge>
-              <template v-if="shownRoadmap(spec).progress">
-                <ProgressBar
-                  compact
-                  :hide-count="complete(spec)"
-                  :done="shownRoadmap(spec).progress!.done"
-                  :total="shownRoadmap(spec).progress!.total"
-                />
-                <span v-if="complete(spec)" class="text-xs" :class="toneText.good" aria-label="complete">✓</span>
-              </template>
-            </span>
-          </button>
-        </li>
-      </ul>
+      <TooltipProvider v-else :delay-duration="300">
+        <ul class="flex min-h-0 flex-col overflow-y-auto">
+          <li v-for="spec in shown" :key="spec.id">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left"
+                  :class="
+                    spec.id === chosen
+                      ? 'bg-card shadow-xs ring-1 ring-border dark:bg-foreground/12 dark:ring-foreground/25'
+                      : 'hover:bg-card/60'
+                  "
+                  :aria-current="spec.id === chosen ? 'true' : undefined"
+                  @click="emit('choose', spec.id)"
+                >
+                  <ProgressRing :done="shownRoadmap(spec).progress?.done ?? null" :total="shownRoadmap(spec).progress?.total ?? null" />
+                  <span class="min-w-0 flex-1 truncate text-[13px]" :class="spec.id === chosen && 'font-semibold'">{{
+                    specLabel(spec.id)
+                  }}</span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" class="flex-col items-start gap-0.5 text-xs">
+                <span class="font-medium">{{ specDetails(spec).title }}</span>
+                <span class="opacity-70">{{ specDetails(spec).progress }}</span>
+                <span v-if="specDetails(spec).kind" class="opacity-70">{{ specDetails(spec).kind }}</span>
+                <span v-if="specDetails(spec).close" class="opacity-70">Complete — close it</span>
+              </TooltipContent>
+            </Tooltip>
+          </li>
+        </ul>
+      </TooltipProvider>
     </nav>
   </GroupPanel>
 </template>

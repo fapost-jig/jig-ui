@@ -499,9 +499,10 @@ A commit fetched from a terminal lights the bell when the page next reads the pr
 
 **Specs** — the third choice beside Board and List — shows the project's specs as Jig's
 `jig spec list` reports them: a list of the specs stands beside the chosen one, with a search box above it that
-finds a spec by the words of its title or its id. A row shows the spec's title, a badge for its epic and its priority
-(*epic · P1*), and how many roadmap items are done; a spec whose roadmap is complete goes to the end of the list, with a
-✓ and *close it*. A press on a row chooses the spec, and the page's address keeps the choice. The chosen spec shows its
+finds a spec by the words of its title or its id. A row shows a ring of how many roadmap items are done and the spec's
+id made readable (`extension-docs` reads *Extension docs*); hover over it, or move to it with Tab, for its title, how many
+roadmap items are done out of all of them, its epic and priority (*epic · P1*) and, for a spec whose roadmap is
+complete, *close it*. A complete spec goes to the end of the list, its ring full. A press on a row chooses the spec, and the page's address keeps the choice. The chosen spec shows its
 title, how many roadmap items are done out of all of them, and its fog. An epic shows its branch, whether it is open or finished, and whether its
 roadmap was read from the remote branch as it was at the last fetch, or the branch is nowhere;
 the version level its release raises is shown when the roadmap records one.
