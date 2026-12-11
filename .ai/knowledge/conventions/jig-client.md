@@ -6,7 +6,7 @@ domains: []
 paths:
   - "server/jig/**"
 summary: JigClient alone runs jig (execFile, bash on Windows) and validates its JSON; never reads Jig's files
-reviewed_at: 2026-11-25
+reviewed_at: 2026-12-11
 ---
 # JigClient — the only module that knows Jig
 
@@ -94,7 +94,12 @@ project shows as `incompatible` ("update Jig UI"), never half-parsed. Each read 
 test over a fixture in `server/jig/fixtures/`. Each Jig run of a read, `--version` included, has
 30 s (`TIMEOUT_MS`); a run Node stops at the limit throws `JigRefusal('timeout')`, not `failed`,
 so the page can say Jig was slow rather than that it refused. 10 s ran out with several projects
-read at once, each four Jig runs of about 1 s on an idle machine (task `read-timeout`).
+read at once, each four Jig runs of about 1 s on an idle machine (task `read-timeout`). The board's
+reads — `jigVersion`, `readStatus`, `readTasks`, `readQueue`, `readSpecs` — share `READS_AT_ONCE` (4) slots on the
+machine, first come first served, and a read's limit starts when its run does, not while it waits: 13 projects read at
+once made some 50 runs, and a large project's `task list` (35 s) ran past 30 s competing with them (task
+`read-concurrency`). Raising the limit again was rejected: it kept the pile-up. Writes and reads on demand (a task's
+documents, settings, knowledge) take no slot, so the person never waits behind the board.
 
 A write — `moveInQueue`, `setPriority`, `requestPause`, `cancelPause` — names a task as
 `task:<id>`, passes `--revision <n>` and `--json`, and goes through the same envelope check:

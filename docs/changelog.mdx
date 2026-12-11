@@ -8,6 +8,9 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
 
 ## Unreleased
 
+- Jig UI runs at most four of the board's Jig reads at a time across all connected projects, instead of every project's reads at
+  once, and a read's 30 s starts when it runs, not while it waits its turn: a large project on a busy machine no longer shows
+  *Jig did not answer within 30 s* because every other project was being read too. ([Projects](/projects))
 - On **Specs**, the list of specs is shorter: a row is a progress ring and the spec's id made readable (*Extension docs*),
   and its title, progress, epic and priority, and *close it* for a complete spec, are in a tooltip on hover. ([Specs](/projects#specs))
 - A task whose design gate waits or changed under an unattended autopilot run no longer sits in **Needs you**: Jig refuses you the

@@ -35,6 +35,7 @@ import {
   readMachineJig,
   readPrStatus,
   readQueue,
+  READS_AT_ONCE,
   readReviewers,
   readSettings,
   readSourceDiff,
@@ -187,6 +188,28 @@ function changed(name: string, change: (data: Record<string, any>) => void): str
 
 let cases = 0;
 const refusal = (code: string) => expect.objectContaining({ code }) as unknown as JigRefusal;
+
+describe("the board's reads", () => {
+  it(`run at most ${READS_AT_ONCE} at once, each limit counted from its start, not from its wait`, async () => {
+    const dir = answering(`case-${cases++}`, 'status-attention.json');
+    // Each run notes how many runs it saw running, itself included, then takes half a second.
+    writeFileSync(
+      join(dir, '.ai', 'scripts', 'jig'),
+      '#!/usr/bin/env bash\nmkdir -p running\ntouch "running/$$"\nls running | wc -l >> seen\nsleep 0.5\nrm -f "running/$$"\ncat out.json\n',
+    );
+    const started = Date.now();
+    // Three slots' worth: the last ones wait two runs long, past the 1.2 s each one is given.
+    const reads = await Promise.allSettled(Array.from({ length: READS_AT_ONCE * 3 }, () => readStatus(dir, process.platform, 1200)));
+    expect(reads.filter((r) => r.status === 'rejected')).toEqual([]);
+    expect(Date.now() - started).toBeGreaterThan(1200);
+    const seen = readFileSync(join(dir, 'seen'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((n) => Number(n.trim()));
+    expect(seen).toHaveLength(READS_AT_ONCE * 3);
+    expect(Math.max(...seen)).toBeLessThanOrEqual(READS_AT_ONCE);
+  }, 20_000);
+});
 
 // Contract tests: the fixtures are what Jig printed — task-list.json and task-list-all.json are Jig 0.31.0's, the others
 // Jig 0.29.0's: task-list-states.json with the `pause_request` and the two pause-request actions
