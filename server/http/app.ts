@@ -206,9 +206,52 @@ function unwritten(c: Context, w: Exclude<Written, { state: 'written' }> | undef
   if (w.code === 'incompatible') {
     return refuse(c, 422, w.code, 'Jig answered in a form this Jig UI does not read, and may have made the change: update Jig UI.');
   }
+  if (w.code === 'timeout') {
+    return refuse(
+      c,
+      422,
+      w.code,
+      'Jig did not answer in time, and may have made the change: look at the project again before you try once more.',
+    );
+  }
   // Jig's own reasons, where the command gave them (a close): the person sees why, not only a code.
   if (w.reasons) return c.json({ error: { code: w.code, message: 'Jig refused the change.', reasons: w.reasons } }, 422);
   return refuse(c, 422, w.code, 'Jig refused the change.');
+}
+
+/**
+ * What marking the person's work on staging as known came to, where it was not marked: each outcome in words that say
+ * whether the bell is still to be trusted — a limit passed may have marked it, a refusal never did.
+ */
+function notMarked(c: Context, w: Exclude<Written, { state: 'written' }> | undefined) {
+  if (w === undefined) return refuse(c, 404, 'not-connected', 'No connected project has this id.');
+  if (w.state !== 'refused') {
+    return refuse(c, 422, w.state, 'The project cannot be read now, so nothing was marked: its card says why.');
+  }
+  if (w.code === 'stale-revision') {
+    return refuse(c, 409, w.code, 'Your work on staging changed since the card was read: look at the list again.');
+  }
+  if (w.code === 'upgrading') return refuse(c, 409, w.code, "The project's Jig is being upgraded; try again once that ends.");
+  if (w.code === 'timeout') {
+    return refuse(
+      c,
+      422,
+      w.code,
+      'Jig did not answer in time: this machine may be busy. If the bell is still lit once the project is read again, nothing was marked: try again.',
+    );
+  }
+  if (w.code === 'incompatible') {
+    return refuse(c, 422, w.code, 'Jig answered in a form this Jig UI does not read, so nothing was marked: update Jig UI.');
+  }
+  if (w.reasons?.length) {
+    return c.json({ error: { code: w.code, message: 'Jig did not mark your work on staging as known.', reasons: w.reasons } }, 422);
+  }
+  return refuse(
+    c,
+    422,
+    w.code,
+    'Jig failed without saying why. If the bell is still lit, nothing was marked: run jig staging ack in the project to see what it says.',
+  );
 }
 
 /**
@@ -826,13 +869,7 @@ function apiRoutes(source: ProjectSource, version: string, stop?: () => void, ne
           }
           const w = await source.ackStaging(c.req.param('id'), expect, shas);
           if (w?.state === 'written') return c.json({ acknowledged: true as const }, 200);
-          if (w?.state === 'refused' && w.code === 'stale-revision') {
-            return refuse(c, 409, w.code, 'Your work on staging changed since the card was read: look at the list again.');
-          }
-          if (w?.state === 'refused' && w.code === 'upgrading') {
-            return refuse(c, 409, w.code, "The project's Jig is being upgraded; try again once that ends.");
-          }
-          return unwritten(c, w);
+          return notMarked(c, w);
         },
       )
 

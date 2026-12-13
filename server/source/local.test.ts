@@ -129,6 +129,11 @@ function project(
       err?: string;
       code?: number;
     };
+    /** What `staging ack` prints on stderr, and its exit code. */
+    ack?: {
+      err?: string;
+      code?: number;
+    };
     /** What `task set` prints on stderr, and its exit code. */
     set?: {
       err?: string;
@@ -186,6 +191,7 @@ function project(
   writeFileSync(join(dir, 'self.out'), self.out ?? 'self-update: already current');
   writeFileSync(join(dir, 'self.err'), self.err ?? '');
   writeFileSync(join(dir, 'set.err'), answers.set?.err ?? '');
+  writeFileSync(join(dir, 'ack.err'), answers.ack?.err ?? '');
   writeFileSync(join(dir, 'housekeeping.out'), answers.housekeeping?.out ?? '');
   writeFileSync(join(dir, 'housekeeping.err'), answers.housekeeping?.err ?? '');
   if (self.statusAfter !== undefined) writeFileSync(join(dir, 'status-after.json'), envelope(self.statusAfter));
@@ -213,6 +219,7 @@ case "$*" in
   "knowledge read "*) cat read.json; if grep -q '"error"' read.json; then exit 1; fi ;;
   "knowledge accept "*|"knowledge reject "*|"knowledge reviewed "*|"knowledge decide "*) while [ -f hold ]; do sleep 0.05; done; cat decision.json; if grep -q '"error"' decision.json; then exit 1; fi ;;
   "task artifact read "*) cat artifact.json; if grep -q '"error"' artifact.json; then exit 1; fi ;;
+  "staging ack "*) cat ack.err >&2; exit ${answers.ack?.code ?? 0} ;;
   "task set "*) cat set.err >&2; exit ${answers.set?.code ?? 0} ;;
   "refresh --json") cat refresh.json; if grep -q '"error"' refresh.json; then exit 1; fi ;;
   "pr reviewers --json") cat reviewers.json; if grep -q '"error"' reviewers.json; then exit 1; fi ;;
@@ -1159,6 +1166,30 @@ describe('localSource, writing the queue', () => {
     const dir = project(name, '0.48.0', { tasks, status: staged });
     await source.connect(dir);
     expect(await source.ackStaging(name, expect_, shas)).toEqual({ state: 'refused', code: 'stale-revision' });
+    expect(calls(dir).some((c) => c.startsWith('staging ack'))).toBe(false);
+  });
+
+  it("refuses the mark with Jig's reasons, paths cut out, and with none where Jig said nothing", async () => {
+    const err = [
+      'jig: error: staging ack: this project is not on a sound staging flow (git.flow; jig doctor names what is wrong)',
+      'jig: error: no .ai/config.yaml in /Users/me/shop',
+    ].join('\n');
+    const reasoned = project('ack-reasons', '0.48.0', { tasks, status: staged, ack: { err, code: 1 } });
+    await source.connect(reasoned);
+    expect(await source.ackStaging('ack-reasons', 2, shown)).toEqual({
+      state: 'refused',
+      code: 'failed',
+      reasons: ['this project is not on a sound staging flow (git.flow; jig doctor names what is wrong)', 'no .ai/config.yaml in …'],
+    });
+    const wordless = project('ack-wordless', '0.48.0', { tasks, status: staged, ack: { code: 139 } });
+    await source.connect(wordless);
+    expect(await source.ackStaging('ack-wordless', 2, shown)).toEqual({ state: 'refused', code: 'failed' });
+  });
+
+  it('answers a project that cannot be read as it is, Jig never asked to mark anything', async () => {
+    const dir = project('ack-unreadable', '0.48.0', { tasks, status: 'not json at all' });
+    await source.connect(dir);
+    expect(await source.ackStaging('ack-unreadable', 2, shown)).toMatchObject({ state: 'unreadable', code: 'failed' });
     expect(calls(dir).some((c) => c.startsWith('staging ack'))).toBe(false);
   });
 

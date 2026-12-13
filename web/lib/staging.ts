@@ -23,6 +23,17 @@ export function bellOf(project: Project): { lit: OwnStaging } | 'dark' | undefin
   return project.stagingFlow ? 'dark' : undefined;
 }
 
+/**
+ * What a card does with its Mark as known: `show` a refusal in a toast, `dismiss` one that no longer matters, or `none`.
+ * A refusal stands even when the person closed the list or the project cannot be read now — the card holds it, not the
+ * list; only a bell read dark makes it moot: the project was read and nothing is left to mark, as when Jig marked it
+ * after the limit.
+ */
+export function ackOutcome(ack: AckState | undefined, bell: ReturnType<typeof bellOf>): 'show' | 'dismiss' | 'none' {
+  if (ack?.state !== 'refused') return 'none';
+  return bell === 'dark' ? 'dismiss' : 'show';
+}
+
 /** What needs the person on a card, as Jig ordered it, without the item its bell says. */
 export function listed(attention: Attention[]): Attention[] {
   return attention.filter((a) => !(a.kind === 'staging-unowned' && a.staging));

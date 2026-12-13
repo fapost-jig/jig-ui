@@ -47,6 +47,32 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/*
+ * The lit bell on a project's card swings now and then: attention without constant motion. It stays still for the first
+ * 88 % of the cycle and then rings once for about 0.7 s; the rest comes first, so closing the list does not set it off at
+ * once. Apart from `@theme inline` above, which would inline the animation and leave its keyframes out of the build.
+ */
+@theme {
+  --animate-bell: bell 6s ease-in-out infinite;
+
+  @keyframes bell {
+    0%,
+    88%,
+    100% {
+      transform: rotate(0deg);
+    }
+    91% {
+      transform: rotate(14deg);
+    }
+    94% {
+      transform: rotate(-10deg);
+    }
+    97% {
+      transform: rotate(6deg);
+    }
+  }
+}
+
 :root,
 .light {
   color-scheme: light;

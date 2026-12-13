@@ -223,7 +223,9 @@ is as approved) and `source-missing` (a stub whose linked file is gone); Jig's `
 it stopped at only in that line: the refusal carries as `doc` the first sent id the line names as a word of its own,
 not as part of a longer id — one of two places Jig UI reads Jig's words, and only to name, never to act (adr-20261114-knowledge-decisions-are-queued-on-the-page).
 The other is `ackStaging`: `jig staging ack` says a moved count only in its message (`… now, not <n>; …`), read as
-`stale-revision`; a later wording falls back to `failed` with Jig's reasons, nothing marked
+`stale-revision`; a later wording falls back to `failed` with Jig's reasons, nothing marked. It and the read of the
+person's commits before it (`readOwnStaging`, which takes no board slot) have 2 minutes each (`STAGING_WRITE_TIMEOUT_MS`):
+at 30 s a slow Jig was told to the person as a refusal (task `staging-bell-mark`)
 (adr-20261118-mark-as-known-carries-the-count-the-person-saw).
 
 ## Rationale

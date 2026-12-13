@@ -31,6 +31,7 @@ describe('refusal', () => {
     ['upgrading', 'Jig is being upgraded in this project: try resuming a again once it has finished.'],
     ['incompatible', 'Jig answered resuming a in a form this Jig UI does not read, and may have done it: update Jig UI.'],
     ['already-exists', 'Jig refused resuming a (already-exists).'],
+    ['timeout', 'Jig did not answer in time while resuming a, and may have done it: look at it again before you try once more.'],
   ])('says %s in its own words', (code, line) => {
     expect(refusal(code, 'resuming', 'a')).toBe(line);
   });

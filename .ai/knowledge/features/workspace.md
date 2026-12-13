@@ -50,7 +50,10 @@ flow a bell beside the project's name is lit while Jig's `staging-unowned` item 
 that the base does not have and no live task's branch holds, and dark with none (`bellOf` in `web/lib/staging.ts`);
 a press opens them on the card — subject, how long ago, short sha, Jig's newest 20 of the exact count
 (`web/components/StagingWork.vue`) — with **Mark as known**, which runs `jig staging ack --expect <n>` with the count
-shown, and the item leaves the card's list (adr-20261118-mark-as-known-carries-the-count-the-person-saw). A readable project's
+shown, and the item leaves the card's list (adr-20261118-mark-as-known-carries-the-count-the-person-saw). While its list is
+closed the lit bell swings for about 0.7 s every 6 s (`--animate-bell` in `web/style.css`), never with reduced motion.
+A mark that did not happen is the card's toast, not the list's: the list may be closed by then, and the bell is gone when
+the project cannot be read; a bell read dark takes the toast away (`ackOutcome`). A readable project's
 name on its card opens its board, and so does **Board** in the card's corner, beside two icons,
 **Settings…** (feature-settings) and **Disconnect** (task `project-card-actions`), which asks nothing: the project's
 files stay and it connects again by its path. They sit beside Board, not in a menu, since the page's other actions are

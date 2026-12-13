@@ -442,7 +442,7 @@
     if (!res) return void delete acks.value[id];
     const body = await res.json();
     if ('error' in body) acks.value[id] = { state: 'refused', message: body.error.message, reasons: reasonsOf(body.error) };
-    else delete acks.value[id]; // marked, or the project cannot be read now: its card says which
+    else delete acks.value[id]; // marked: the card is read again below and the bell goes with it
     await load();
   }
 
