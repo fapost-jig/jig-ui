@@ -8,6 +8,14 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
 
 ## Unreleased
 
+- The lit bell beside a project's name swings now and then while its list is closed, so that work of yours on staging is hard to
+  miss without a constant motion; it stays still where your system asks for reduced motion. ([Your work on staging](/projects#your-work-on-staging))
+- **Mark as known** gives each of its two Jig runs two minutes instead of 30 s, and says why it did not mark: Jig did not answer in time (the bell
+  tells whether it marked after all), it answered in a form Jig UI does not read, it failed without a word, or the project cannot be
+  read now. The message stays on the project's card even when you have closed the list. ([Your work on staging](/projects#your-work-on-staging))
+- Jig UI runs at most four of the board's Jig reads at a time across all connected projects, instead of every project's reads at
+  once, and a read's 30 s starts when it runs, not while it waits its turn: a large project on a busy machine no longer shows
+  *Jig did not answer within 30 s* because every other project was being read too. ([Projects](/projects))
 - On **Specs**, the list of specs is shorter: a row is a progress ring and the spec's id made readable (*Extension docs*),
   and its title, progress, epic and priority, and *close it* for a complete spec, are in a tooltip on hover. ([Specs](/projects#specs))
 - A task whose design gate waits or changed under an unattended autopilot run no longer sits in **Needs you**: Jig refuses you the

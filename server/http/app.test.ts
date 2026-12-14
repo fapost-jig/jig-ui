@@ -1565,15 +1565,76 @@ describe('POST /api/projects/:id/staging/ack', () => {
   });
 
   it.each([
-    ['a count that moved since the read', { state: 'refused', code: 'stale-revision' }, 409, 'stale-revision'],
-    ['an upgrade under way', { state: 'refused', code: 'upgrading' }, 409, 'upgrading'],
-    ['a Jig older than 0.46.0', { state: 'refused', code: 'unsupported' }, 422, 'unsupported'],
-    ["Jig's failure", { state: 'refused', code: 'failed' }, 422, 'failed'],
-    ['a project not connected', undefined, 404, 'not-connected'],
-  ] as const)('answers %s', async (_, outcome, status, code) => {
-    const res = await post(appOf(outcome));
+    [
+      'a count that moved since the read',
+      { state: 'refused', code: 'stale-revision' },
+      409,
+      'stale-revision',
+      'Your work on staging changed since the card was read: look at the list again.',
+    ],
+    [
+      'an upgrade under way',
+      { state: 'refused', code: 'upgrading' },
+      409,
+      'upgrading',
+      "The project's Jig is being upgraded; try again once that ends.",
+    ],
+    [
+      'a run past the limit',
+      { state: 'refused', code: 'timeout' },
+      422,
+      'timeout',
+      'Jig did not answer in time: this machine may be busy. If the bell is still lit once the project is read again, nothing was marked: try again.',
+    ],
+    [
+      'an answer this Jig UI does not read',
+      { state: 'refused', code: 'incompatible' },
+      422,
+      'incompatible',
+      'Jig answered in a form this Jig UI does not read, so nothing was marked: update Jig UI.',
+    ],
+    [
+      'a failure without a word',
+      { state: 'refused', code: 'failed' },
+      422,
+      'failed',
+      'Jig failed without saying why. If the bell is still lit, nothing was marked: run jig staging ack in the project to see what it says.',
+    ],
+    [
+      'a failure with empty reasons',
+      { state: 'refused', code: 'failed', reasons: [] },
+      422,
+      'failed',
+      'Jig failed without saying why. If the bell is still lit, nothing was marked: run jig staging ack in the project to see what it says.',
+    ],
+    [
+      'a project that cannot be read before the write',
+      { id: 'x', state: 'unreadable', code: 'timeout' },
+      422,
+      'unreadable',
+      'The project cannot be read now, so nothing was marked: its card says why.',
+    ],
+    [
+      'a project whose Jig is too old',
+      { id: 'x', state: 'unsupported', jigVersion: '0.30.0', minimum: '0.48.0' },
+      422,
+      'unsupported',
+      'The project cannot be read now, so nothing was marked: its card says why.',
+    ],
+    ['a project not connected', undefined, 404, 'not-connected', 'No connected project has this id.'],
+  ] as const)('answers %s', async (_, outcome, status, code, message) => {
+    const res = await post(appOf(outcome as Parameters<typeof appOf>[0]));
     expect(res.status).toBe(status);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe(code);
+    expect(await res.json()).toEqual({ error: { code, message } });
+  });
+
+  it("answers Jig's refusal with its reasons, the reasons going on", async () => {
+    const reasons = ['this project is not on a sound staging flow (git.flow; jig doctor names what is wrong)'];
+    const res = await post(appOf({ state: 'refused', code: 'failed', reasons }));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: { code: 'failed', message: 'Jig did not mark your work on staging as known.', reasons },
+    });
   });
 
   it.each([

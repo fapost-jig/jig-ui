@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ackStaging,
+  readOwnStaging,
   addItem,
   pauseTask,
   cancelPause,
@@ -35,6 +36,7 @@ import {
   readMachineJig,
   readPrStatus,
   readQueue,
+  READS_AT_ONCE,
   readReviewers,
   readSettings,
   readSourceDiff,
@@ -187,6 +189,28 @@ function changed(name: string, change: (data: Record<string, any>) => void): str
 
 let cases = 0;
 const refusal = (code: string) => expect.objectContaining({ code }) as unknown as JigRefusal;
+
+describe("the board's reads", () => {
+  it(`run at most ${READS_AT_ONCE} at once, each limit counted from its start, not from its wait`, async () => {
+    const dir = answering(`case-${cases++}`, 'status-attention.json');
+    // Each run notes how many runs it saw running, itself included, then takes half a second.
+    writeFileSync(
+      join(dir, '.ai', 'scripts', 'jig'),
+      '#!/usr/bin/env bash\nmkdir -p running\ntouch "running/$$"\nls running | wc -l >> seen\nsleep 0.5\nrm -f "running/$$"\ncat out.json\n',
+    );
+    const started = Date.now();
+    // Three slots' worth: the last ones wait two runs long, past the 1.2 s each one is given.
+    const reads = await Promise.allSettled(Array.from({ length: READS_AT_ONCE * 3 }, () => readStatus(dir, process.platform, 1200)));
+    expect(reads.filter((r) => r.status === 'rejected')).toEqual([]);
+    expect(Date.now() - started).toBeGreaterThan(1200);
+    const seen = readFileSync(join(dir, 'seen'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((n) => Number(n.trim()));
+    expect(seen).toHaveLength(READS_AT_ONCE * 3);
+    expect(Math.max(...seen)).toBeLessThanOrEqual(READS_AT_ONCE);
+  }, 20_000);
+});
 
 // Contract tests: the fixtures are what Jig printed — task-list.json and task-list-all.json are Jig 0.31.0's, the others
 // Jig 0.29.0's: task-list-states.json with the `pause_request` and the two pause-request actions
@@ -1670,6 +1694,39 @@ describe('refresh', () => {
   });
 });
 
+describe('readOwnStaging', () => {
+  it("reads the staging of the person's own item, and none where the item is not there or carries no list", async () => {
+    expect(await readOwnStaging(answering(`case-${cases++}`, 'status-staging-unowned.json'))).toMatchObject({
+      commits: 2,
+      list: [
+        expect.objectContaining({ subject: 'Retry the courier call once' }),
+        expect.objectContaining({ subject: 'Fix the label on the parcel form' }),
+      ],
+    });
+    expect(await readOwnStaging(answering(`case-${cases++}`, 'status.json'))).toBeUndefined();
+    const old = changed('status-staging-unowned.json', (d) => (d.attention[0].staging = { commits: 3 }));
+    expect(await readOwnStaging(answering(`case-${cases++}`, old))).toBeUndefined();
+  });
+
+  it('is timeout when Jig does not answer within the limit', async () => {
+    const slow = answering(`case-${cases++}`, 'status-staging-unowned.json');
+    writeFileSync(join(slow, '.ai', 'scripts', 'jig'), '#!/usr/bin/env bash\nsleep 5\n');
+    await expect(readOwnStaging(slow, process.platform, 200)).rejects.toEqual(refusal('timeout'));
+  });
+
+  it("answers while the board's reads hold every slot: a press of the person never waits behind them", async () => {
+    const busy = answering(`case-${cases++}`, 'status-attention.json');
+    writeFileSync(join(busy, '.ai', 'scripts', 'jig'), '#!/usr/bin/env bash\nsleep 1.5\ncat out.json\n');
+    const board = Array.from({ length: READS_AT_ONCE + 2 }, () => readStatus(busy, process.platform, 10_000));
+    await new Promise((done) => setTimeout(done, 300));
+    const started = Date.now();
+    expect(await readOwnStaging(answering(`case-${cases++}`, 'status-staging-unowned.json'))).toMatchObject({ commits: 2 });
+    // The two reads past the slots have not even started: a read that waited for a slot would answer after the first four.
+    expect(Date.now() - started).toBeLessThan(1000);
+    await Promise.all(board);
+  }, 20_000);
+});
+
 describe('ackStaging', () => {
   it('marks as known as many of the person’s commits on staging as they were shown', async () => {
     const dir = selfUpdating(`case-${cases++}`, 'staging: 2 commit(s) of yours on staging acknowledged; jig status names only new ones\n');
@@ -1691,6 +1748,20 @@ describe('ackStaging', () => {
       code: 'failed',
       reasons: ['this project is not on a sound staging flow (git.flow; jig doctor names what is wrong)', 'no .ai/config.yaml in …'],
     });
+  });
+});
+
+describe('ackStaging, when it does not mark', () => {
+  it('is timeout when Jig does not answer within the limit', async () => {
+    const slow = selfUpdating(`case-${cases++}`, '');
+    writeFileSync(join(slow, '.ai', 'scripts', 'jig'), '#!/usr/bin/env bash\nsleep 5\n');
+    await expect(ackStaging(slow, 2, process.platform, 200)).rejects.toEqual(refusal('timeout'));
+  });
+
+  it('is failed without reasons when Jig crashes without a word', async () => {
+    const refused = await ackStaging(selfUpdating(`case-${cases++}`, '', '', 1), 2).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(JigRefusal);
+    expect(refused).toMatchObject({ code: 'failed', reasons: [] });
   });
 });
 

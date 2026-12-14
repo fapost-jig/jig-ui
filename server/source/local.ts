@@ -38,6 +38,7 @@ import {
   readStatus,
   refresh as refreshClone,
   ackStaging,
+  readOwnStaging,
   readFinishedTasks,
   depend as dependOn,
   undepend as undependOn,
@@ -1226,7 +1227,7 @@ export function localSource(
       return writing(id, [], async (root) => {
         // Jig checks the count alone: a commit shown that reached the base while another arrived would leave it the same,
         // and the new one would be marked unseen. A fetch from a terminal reads nothing again, so the list is read here.
-        const now = (await readStatus(root)).attention.find((a) => a.kind === 'staging-unowned')?.staging;
+        const now = await readOwnStaging(root);
         const listed = new Set(now?.list.map((c) => c.sha));
         if ((now?.commits ?? 0) !== expect || listed.size !== new Set(shas).size || !shas.every((s) => listed.has(s))) {
           throw new JigRefusal('stale-revision');

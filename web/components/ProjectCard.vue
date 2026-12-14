@@ -9,7 +9,7 @@
   import { type ClosingState, closableTask, type HousekeepingState, type RefreshState } from '@/lib/projects';
   import { staleFetch } from '@/lib/refresh';
   import { reporter } from '@/lib/report';
-  import { type AckState, bellOf, listed } from '@/lib/staging';
+  import { type AckState, ackOutcome, bellOf, listed } from '@/lib/staging';
   import { toneRule, toneText } from '@/lib/tones';
   import { mergeWaitOf, needsUpgrade, type PlanState, upgradeMark } from '@/lib/upgrade';
   import AttentionItem from './AttentionItem.vue';
@@ -131,6 +131,30 @@
 
   // A write's toast goes with its card: another project shown, or the workspace left.
   onUnmounted(writing.clear);
+
+  /**
+   * Mark as known refused: a toast that stays until closed, which is the refusal dismissed. It is the card's, not the list's:
+   * the list is gone when the person closed it meanwhile, and the bell when the project turned unreadable after a timeout.
+   * A bell read dark says nothing is left to mark — Jig did it after the limit — so there is nothing to tell.
+   */
+  const refusing = reporter(`ack:${props.project.id}`, () => emit('dismissAck'));
+  const refusal = computed(() => ackOutcome(props.ack, bell.value));
+  watch(
+    [() => props.ack, refusal],
+    ([ack, outcome]) => {
+      if (outcome === 'dismiss') return emit('dismissAck');
+      if (outcome === 'none' || ack?.state !== 'refused') return refusing.clear();
+      refusing.show({
+        kind: 'error',
+        title: ack.message,
+        description: ack.reasons.map((r) => `• ${r}`).join('\n') || undefined,
+        descriptionClass: 'whitespace-pre-line',
+      });
+    },
+    { immediate: true },
+  );
+
+  onUnmounted(refusing.clear);
 </script>
 
 <template>
@@ -148,7 +172,7 @@
         :aria-label="`Your work on staging: ${bell.lit.commits} commit${bell.lit.commits === 1 ? '' : 's'}`"
         :aria-expanded="showing"
         @click="showing = !showing"
-        ><BellDot
+        ><BellDot :class="{ 'origin-top motion-safe:animate-bell': !showing }"
       /></Button>
       <span
         v-else-if="bell === 'dark'"
@@ -196,7 +220,6 @@
       :staging="bell.lit"
       :ack="ack"
       @ack="(n, shas) => $emit('ackStaging', n, shas)"
-      @dismiss="$emit('dismissAck')"
     />
     <div v-if="merge" :class="toneRule.attention" class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span>

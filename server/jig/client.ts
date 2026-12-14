@@ -21,6 +21,29 @@ const ROADMAP_TIMEOUT_MS = 60_000;
 const KNOWLEDGE_TIMEOUT_MS = 60_000;
 const UPGRADE_TIMEOUT_MS = 30 * 60_000;
 
+/**
+ * How many of the board's reads — `jig --version`, `status`, `task list`, `queue list`, `spec list` — run at once on this
+ * machine. Every connected project is read at once, each with five runs: 13 projects made some 50 at a time, and a large
+ * project's `task list` ran past its limit competing with the rest (task `read-concurrency`). A read waiting for a slot
+ * has not started, so neither has its limit.
+ */
+export const READS_AT_ONCE = 4;
+let readsRunning = 0;
+const readsWaiting: (() => void)[] = [];
+
+/** Runs `read` in one of the board's read slots, first come first served; a slot it frees goes straight to the next. */
+async function inReadSlot<T>(read: () => Promise<T>): Promise<T> {
+  if (readsRunning < READS_AT_ONCE) readsRunning++;
+  else await new Promise<void>((go) => readsWaiting.push(go));
+  try {
+    return await read();
+  } finally {
+    const next = readsWaiting.shift();
+    if (next) next();
+    else readsRunning--;
+  }
+}
+
 /** The directory whose changes may change what Jig reports: the main checkout's `.ai/`. */
 export const watchDir = (root: string): string => join(root, '.ai');
 
@@ -195,7 +218,7 @@ export async function jigVersion(
   if (!existsSync(join(root, SCRIPT))) return undefined;
   let out: string;
   try {
-    out = await jig(root, ['--version'], platform, timeout);
+    out = await inReadSlot(() => jig(root, ['--version'], platform, timeout));
   } catch (error) {
     if (timedOut(error)) throw new JigRefusal('timeout');
     throw error;
@@ -524,7 +547,7 @@ export async function readStatus(
   housekeepingStale: boolean;
   origin: Origin;
 }> {
-  const { revision, data } = await readJson(root, ['status'], platform, timeout);
+  const { revision, data } = await inReadSlot(() => readJson(root, ['status'], platform, timeout));
   const { attention, housekeeping, origin } = parsed(Status, data);
   return {
     revision,
@@ -532,6 +555,30 @@ export async function readStatus(
     housekeepingStale: housekeeping?.stale === true,
     origin: origin ? { fetchedAt: origin.fetched_at, behind: origin.behind } : null,
   };
+}
+
+/**
+ * The person's own commits on staging as `jig status` lists them now — the `staging` of the `staging-unowned` item — or
+ * `undefined` where there is none. Outside the board's read slots: it answers a press of the person, who never waits behind
+ * the board's reads, and the limit it runs under is the one a write has.
+ */
+export async function readOwnStaging(
+  root: string,
+  platform: NodeJS.Platform = process.platform,
+  timeout = STAGING_WRITE_TIMEOUT_MS,
+): Promise<
+  | {
+      commits: number;
+      list: {
+        sha: string;
+        subject: string;
+        date: string;
+      }[];
+    }
+  | undefined
+> {
+  const { data } = await readJson(root, ['status'], platform, timeout);
+  return parsed(Status, data).attention.find((a) => a.kind === 'staging-unowned')?.staging;
 }
 
 /** Jig's action ids this Jig UI knows; Jig may add ids without raising `schema`, and a consumer ignores those. */
@@ -691,7 +738,7 @@ export async function readTasks(
   /** The archived ones left out, from Jig 0.37.0; 0 from an older one, which counts them in `finished`. */
   archived: number;
 }> {
-  const { revision, data } = await readJson(root, ['task', 'list'], platform);
+  const { revision, data } = await inReadSlot(() => readJson(root, ['task', 'list'], platform));
   return { revision, ...parsed(TaskList, data) };
 }
 
@@ -800,7 +847,7 @@ export async function readSpecs(
   revision: number;
   specs: Spec[];
 }> {
-  const { revision, data } = await readJson(root, ['spec', 'list'], platform);
+  const { revision, data } = await inReadSlot(() => readJson(root, ['spec', 'list'], platform));
   return { revision, specs: parsed(SpecList, data).specs };
 }
 
@@ -831,7 +878,7 @@ export async function readQueue(
   items: QueueItem[];
   epics: QueueItem[];
 }> {
-  const { revision, data } = await readJson(root, ['queue', 'list'], platform);
+  const { revision, data } = await inReadSlot(() => readJson(root, ['queue', 'list'], platform));
   const all = parsed(Queue, data).items;
   const of = (kind: string) =>
     all
@@ -1172,7 +1219,10 @@ export async function undepend(
   await readJson(root, ['queue', 'undepend', `task:${task}`, '--on', on, '--revision', String(revision)], platform);
 }
 
-/** A person's landing, promotion or review request asks the forge, and a promotion pushes first: network round trips. */
+/**
+ * A person's landing, promotion or review request asks the forge, and a promotion pushes first: network round trips. Marking
+ * their commits as known asks no forge, but walks a clone's history, which a busy machine takes long over.
+ */
 const STAGING_WRITE_TIMEOUT_MS = 2 * 60_000;
 
 /** What a person's landing on the staging branch did (`jig task land --by human --json`, Jig 0.46.0). */
@@ -1795,7 +1845,7 @@ export async function ackStaging(
   root: string,
   expect: number,
   platform: NodeJS.Platform = process.platform,
-  timeout = TIMEOUT_MS,
+  timeout = STAGING_WRITE_TIMEOUT_MS,
 ): Promise<void> {
   try {
     await ran(root, ['staging', 'ack', '--expect', String(expect)], platform, timeout);
