@@ -89,16 +89,19 @@ Independent failure hunt (2026-10-14), against the decisions in `stack.md` and
 - **Contract shape.** The SSE signal and stale-write guard assume Jig reports a revision per
   project; if it does not, the UI would invent one from mtimes — the parsing this spec rejected.
 
-Checked against Jig 1.0 on 2026-12-09, from Jig's epic `epic/stack-migration` at `d7493166` (Jig's
-spec `stack-migration`; 1.0 is not released, and the epic may still move). Jig 1.0 is the same Jig
+Checked against Jig 1.0 on 2026-12-09, from Jig's epic `epic/stack-migration` at `d7493166`, and again
+on 2026-12-14 at `95d3dfb2`, the epic with its planned work done (Jig's spec `stack-migration`; 1.0 is
+not released yet). Jig 1.0 is the same Jig
 rewritten from bash in TypeScript on Node. It is the next release after 0.51.2. Jig's `main` stays
 frozen until then, and 0.51.x gets no fixes. Jig's spec keeps the two projects apart: Jig UI reads
 `jig … --json` as it does today, and Jig rejected Jig UI importing Jig's core as a package.
 
-Kept as they are. Each ported command replays 0.51.2's recorded tests, and a difference is allowed
-only when Jig's `tests/parity/intended.tsv` lists it with its reason. For the reads Jig UI runs, the
-only listed differences are values read off the clock (`fetched_at`, `updated_at`, `idle_seconds`)
-and `jig upgrade`'s new `branches`, below:
+Kept as they are. Each command was ported against replays of 0.51.2's recorded tests; the replays are
+retired now, and Jig's own tests hold the answers. On 2026-12-14 seven of Jig UI's reads — `status`,
+`task list`, `queue list`, `spec list`, `config keys`, `knowledge proposed`, `knowledge sources` — were
+run with both versions in four real projects, all of them installed from 0.51.2: the same fields and
+values, but for times read off the clock and the grouped kept worktrees, below. Writes were not
+compared this way:
 
 - The envelope: one line on stdout, `{"schema":1,"revision":<n>,"generated_at":"…","data":{…}}`.
   A refusal prints `error: {code, message}` in place of `data` and exits non-zero. `schema` stays
@@ -107,9 +110,10 @@ and `jig upgrade`'s new `branches`, below:
   into a project's `.ai/`.
 - The failure codes: a closed list, kept in one place in Jig's code (`next/ts/src/core/errors.ts`).
   A test keeps it equal to the "Failure codes" table of Jig's `schemas/json.md`. It is Jig UI's
-  `CODES` list plus one code, `unreleased-source`. That code is already in 0.51.2: `jig init` or
-  `jig upgrade` in copy mode from a source that is not at its release tag. Jig UI reads it as
-  `failed`.
+  `CODES` list plus two codes of `jig init` and `jig upgrade` in copy mode, which Jig UI reads as
+  `failed`: `unreleased-source`, already in 0.51.2 (the source is not at its release tag), and
+  `source-without-bundle`, new (the source has no `scripts/jig.mjs`, so the project's Jig would not
+  start; nothing was changed).
 - Every command Jig UI runs, with the same arguments and answers:
   - Reads: `status`, `task list [--all | --status <s>]`, `task artifacts`, `task artifact read`,
     `task pr-status`, `spec list`, `spec read`, `queue list`, `config keys`,
@@ -161,9 +165,15 @@ Changed:
   - Jig's installer uses the system's Node when it is new enough. Otherwise it places Node 24 LTS
     in `~/.local/share/jig/runtime/` (`runtime\node.exe` on Windows) and checks it against
     nodejs.org's SHA256 sums. Jig's launchers look there before `PATH`.
-  - On the epic today, a launcher with no Node or no `jig.mjs` beside it hands the run to the bash
-    Jig (`scripts/jig-bash`). Jig's roadmap deletes that fallback before 1.0 is released, so nothing
-    should rely on it.
+  - A Node older than 22.18 that stands first on `PATH` is passed over when a newer one stands later.
+  - There is no bash Jig to fall back to. In a project on a machine with no such Node anywhere, every
+    command but the plain `jig version` exits 1 with one line on stderr and nothing on stdout,
+    `jig --version` too. Jig UI then shows the project as unreadable and cannot say why.
+  - Jig UI runs on Node 24 or later itself, so it can always give Jig one: the folder of
+    `process.execPath` added at the end of `PATH` for a Jig run, at the end so that a project's hooks
+    keep the Node the person chose. Checked with Node 14 first on `PATH` and a newer one last: Jig
+    answers. It matters most for `team-board`'s background client, which a service manager may start
+    with a short `PATH`.
 - **The machine's Jig is installed one folder per version.**
   - Each version is a folder of its own, `~/.local/share/jig/versions/<X.Y.Z>/`. `~/.local/bin/jig`
     is a link to one version's `scripts/jig`. On Windows without links, that version's `scripts\`
@@ -196,10 +206,9 @@ Changed:
   - **What a cut-off run leaves.** The update is already done when the download starts. When Jig UI
     stops the run there, or the network fails, the release is in place but has no Node. Such a Jig
     answers only `jig version` until Node is placed, and the header's `jig version --json` falls
-    silent. Jig's installer, run again, places Node (Jig's `docs/upgrading.mdx`). A 1.0
-    `self-update` cannot do it, since it needs Node to run. Jig plans, before 1.0 is released, for
-    the launcher to place the missing Node itself on the next run (Jig's task
-    `launcher-heals-runtime`).
+    silent. The machine's launcher places the missing Node itself on the next `jig` command, and says so
+    on stderr; the installer, run again, does it too (Jig's `docs/upgrading.mdx`). A project's copy
+    never downloads: it names the installer.
 - **Upgrade from the page.**
   - `jig upgrade --json` now ends its `data` with
     `branches: [{branch, base, version, worktree, conflicts}]`: the open task branches, and the
@@ -208,13 +217,31 @@ Changed:
     (about 0.5 MB packed), never minified.
   - Jig's spec asks that 0.51.2 reaches 1.0 with no steps by hand, so `manual_steps` should come
     back empty.
+  - While the machine is still on 0.51.2, its `jig upgrade` takes a project on 1.0 back to 0.51.2
+    without a warning (seen on a copy of a project). The machine goes first, and the page should never
+    offer an upgrade of a project whose Jig is newer than the machine's.
+- **Kept worktrees are grouped.** Two or more tasks whose worktrees housekeeping kept for one reason are
+  one attention item, `worktrees-kept`: its `subject` is the project (`id` `null`), and `tasks` names
+  them all. A single one is still `worktree-kept`. Both carry `kept: {reason, cause, worktrees}`, and
+  `title` and `todo` now say the reason and the step that helps. Jig UI's shape of an attention item
+  accepts the new kind and shows it by its texts. `kept.worktrees[].path` is an absolute path: Jig UI
+  drops `kept` today, and must keep it off the page if it ever reads it.
+- **On the staging flow:**
+  - Work that a squash or rebase merge brought into staging counts as being there, by its content: in a
+    task's `staging`, and behind the bell (`staging-unowned`), which may go dark after the upgrade with
+    nothing marked as known.
+  - An epic reaches the base through staging as one ordinary task, started with
+    `jig task start <id> --finish-epic`. `jig task promote` refuses a task of an epic by itself.
 - **Cost of a run.**
   - What changes: each run is one Node process (with the compile cache), not bash and its forks.
     The "process churn" finding and the "bash `jig` per project" above describe 0.51.2.
   - Jig's own measurements, not Jig UI's reads: Jig's pilot ran its tests at least 13× faster than
     bash on Windows, and started a hook about 4× faster.
-  - Not measured: how long Jig UI's reads take on 1.0. The read limits (`TIMEOUT_MS` and the
-    others) were sized for bash.
+  - Jig UI's reads, one run each on 2026-12-14 on a Mac just restarted: in the two largest projects at
+    hand `task list` went from 41 s to 4.5 s and from 28 s to 3.8 s, and `status` from 33 s to 6 s and
+    from 19 s to 6 s; the other reads take under a second. The read limits (`TIMEOUT_MS` and the others)
+    and the four reads at a time (`READS_AT_ONCE`) were sized for bash. They stay while projects on
+    0.51.2 are connected.
 
 New, for Jig UI to use or leave:
 
@@ -234,8 +261,8 @@ New, for Jig UI to use or leave:
   how a person goes back.
 - `.ai/scripts/VERSION`, one line `X.Y.Z`, is what a release declares. Jig documents it as the
   release's own record, not as something for programs to read; `jig --version` remains the read.
-- `jig doctor` says which engine ran: `ok engine: port (bundle: <path>)`, or a warning
-  `engine: bash (<reason>)`. It is text only, with paths; `jig doctor` has no `--json`.
+- `jig doctor` says which engine ran, as `ok engine: port (bundle: <path>)`. It is text only, with
+  paths; `jig doctor` has no `--json`.
 - Jig's own Node 24 LTS in `~/.local/share/jig/runtime/` sits on the same machines Jig UI's
   installer serves. Jig places it only where the system's Node is missing or older than 22.18.
 - Nothing that team-board asks of Jig is in 1.0: no task owner's login in a task's JSON, no
@@ -481,9 +508,9 @@ them to Decisions.
   spec's maintainer: whether a batch "upgrade every marked project" belongs in the first form,
   and whether an upgrade that stopped is shown as attention or only in the result.
 
-- For Jig, raised 2026-12-09: whether `jig doctor` gets `--json` with the engine that ran
-  (`port` or `bash` with its reason). Jig UI could then mark a project whose Jig falls back to bash.
-  Jig plans to delete that fallback before 1.0 is released, which would settle the question.
+- Raised 2026-12-14: what Jig UI would need from `jig serve`, a local server over Jig's core with a
+  stream of what changed, which Jig has set aside until after 1.0. It could take the place of watching
+  `.ai/` and running four reads per change; worth saying before Jig designs it.
 
 - For Jig, raised 2026-12-09: whether `.ai/scripts/VERSION` is promised to programs. Jig UI could
   then read a project's version without running Jig, at connect and in Find projects.
@@ -503,5 +530,5 @@ them to Decisions.
   Find projects once it ships.
 - That a check once a day is soon enough to learn of a release — tested by use.
 - That Jig 1.0 answers every JSON shape Jig UI pins in `server/jig/fixtures/` exactly as 0.51.2 did.
-  Jig's replays of its own tests say so for each command. Jig UI's contract tests run against a 1.0
-  build, or the first project upgraded to 1.0, would show it.
+  Seven reads were compared in real projects (above); the rest rests on Jig's own tests. Jig UI's
+  contract tests run against a 1.0 build, or the first project upgraded to 1.0, would show it.
