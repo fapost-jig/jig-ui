@@ -14,6 +14,10 @@ export function refusal(code: string, doing: string, task: string): string {
   if (code === 'not-paused') return `Somebody resumed ${task} first.`;
   if (code === 'already-paused') return `Somebody paused ${task} first.`;
   if (code === 'upgrading') return `Jig is being upgraded in this project: try ${doing} ${task} again once it has finished.`;
+  // Past its limit Jig may have finished: the server's `unwritten` says the same, and nothing was refused.
+  if (code === 'timeout') {
+    return `Jig did not answer in time while ${doing} ${task}, and may have done it: look at it again before you try once more.`;
+  }
   if (code === 'incompatible')
     return `Jig answered ${doing} ${task} in a form this Jig UI does not read, and may have done it: update Jig UI.`;
   return `Jig refused ${doing} ${task} (${code}).`;

@@ -74,7 +74,8 @@ readable project's card shows:
   a merged task with **Close task** where its card in **Ready** could close it ([Closing a task](#closing-a-task)),
   and *This checkout is behind origin* with **Refresh** ([Bringing the clone up to origin](#bringing-the-clone-up-to-origin)).
 - **A bell beside the project's name**, on Jig's staging flow: lit when commits of yours are on the staging branch that
-  no task brings to the main branch ([Your work on staging](#your-work-on-staging)), dark when there are none.
+  no task brings to the main branch ([Your work on staging](#your-work-on-staging)), dark when there are none. A lit bell
+  swings now and then while its list is closed (not where your system asks for reduced motion).
 - **A note when pull request facts may be out of date.** Jig reads pull requests only during
   `jig housekeeping`; when its last run is old or the forge did not answer, a waiting pull request
   may be missing until it runs.
@@ -493,7 +494,16 @@ Bring what the main branch still needs to it through a task. **Mark as known** m
 the commits the list shows and, when Jig counts more than its newest 20, the older ones it counts too: if one arrived or
 left since the page read the project, the mark is refused, and the list shows what is there now.
 A commit fetched from a terminal lights the bell when the page next reads the project; **Refresh** and
-**Housekeeping** read it again after their fetch. A spinner shows on **Mark as known** while it runs. When Jig refuses the mark for another reason, a toast that stays until you close it says why.
+**Housekeeping** read it again after their fetch.
+
+A spinner shows on **Mark as known** while it runs: Jig UI reads your commits again and then marks them, and Jig has two
+minutes for each. When nothing was marked, a toast says why and stays until you close it, also when you closed the list:
+
+- Jig's own reasons, where it gave them;
+- Jig did not answer in time: this machine may be busy. Once the project is read again the bell tells: lit, nothing was
+  marked, so try again; dark, Jig marked them after all, and the toast goes by itself;
+- Jig failed without saying why, or answered in a form this Jig UI does not read;
+- the project cannot be read now; its card says why.
 
 ## Specs
 

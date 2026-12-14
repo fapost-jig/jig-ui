@@ -131,6 +131,39 @@
 
   // Every question and report that opens as a dialog on the page draws in place here, beside its variants.
   provide(INLINE_DIALOGS, true);
+  /** Mark as known refused on a card, each under an id of its own so that the toasts do not share a key. */
+  const markRefusals = [
+    { id: 'mark-stale', message: 'Your work on staging changed since the card was read: look at the list again.', reasons: [] },
+    {
+      id: 'mark-reasons',
+      message: 'Jig did not mark your work on staging as known.',
+      reasons: ['this project is not on a sound staging flow (git.flow; jig doctor names what is wrong)'],
+    },
+    {
+      id: 'mark-wordless',
+      message:
+        'Jig failed without saying why. If the bell is still lit, nothing was marked: run jig staging ack in the project to see what it says.',
+      reasons: [],
+    },
+    {
+      id: 'mark-timeout',
+      message:
+        'Jig did not answer in time: this machine may be busy. If the bell is still lit once the project is read again, nothing was marked: try again.',
+      reasons: [],
+    },
+    {
+      id: 'mark-incompatible',
+      message: 'Jig answered in a form this Jig UI does not read, so nothing was marked: update Jig UI.',
+      reasons: [],
+    },
+    {
+      id: 'mark-unreadable',
+      unreadable: true,
+      message: 'The project cannot be read now, so nothing was marked: its card says why.',
+      reasons: [],
+    },
+  ];
+
   const sample = (id: string) => tasks.find((t) => t.id === id)!;
 
   /** The board columns of the samples' live tasks, as the Specs view's cards say them. */
@@ -457,7 +490,7 @@
 
     <CanvasSection
       title="ProjectCard"
-      note="ready with attention and stale housekeeping; nothing needs you; its Jig older than the machine's, Upgrade… offered; its Jig below the minimum; each state it cannot be read in; Housekeeping under way, its report, its refusal; a merged task to close, its close under way, Jig's refusal, a merge done, a landing refused as not approved (to the Board); pull requests in words with who merges each — the person, the agent's ship, the last housekeeping run's —, Merge… and Status… on them, a status open; a clone behind origin, one last fetched days ago, Refresh under way, the base brought up, changes in the way, a refusal; on the staging flow, the bell lit with your work there (press it), and dark with none"
+      note="ready with attention and stale housekeeping; nothing needs you; its Jig older than the machine's, Upgrade… offered; its Jig below the minimum; each state it cannot be read in; Housekeeping under way, its report, its refusal; a merged task to close, its close under way, Jig's refusal, a merge done, a landing refused as not approved (to the Board); pull requests in words with who merges each — the person, the agent's ship, the last housekeeping run's —, Merge… and Status… on them, a status open; a clone behind origin, one last fetched days ago, Refresh under way, the base brought up, changes in the way, a refusal; on the staging flow, the bell lit with your work there (press it), and dark with none; the bell swinging while its list is closed (not with reduced motion); Mark as known refused, each a toast that stays until closed: the list changed since the read, Jig's reasons, Jig failing without words, Jig not answering in time, an answer Jig UI does not read, the project not readable"
     >
       <ProjectCard v-for="project in projects" :key="project.id" :project="project" />
       <ProjectCard v-for="(run, i) in housekeepingRuns" :key="`housekeeping-${i}`" :project="projects[1]!" :housekeeping="run" />
@@ -470,29 +503,21 @@
       <ProjectCard v-for="(run, i) in refreshRuns" :key="`refresh-${i}`" :project="behindProject" :refresh="run" />
       <ProjectCard :project="stagingProject" />
       <ProjectCard :project="quietStagingProject" />
+      <ProjectCard
+        v-for="refused in markRefusals"
+        :key="refused.id"
+        :project="{ ...(refused.unreadable ? projects.find((p) => p.id === 'busy')! : stagingProject), id: refused.id }"
+        :ack="{ state: 'refused', message: refused.message, reasons: refused.reasons }"
+      />
     </CanvasSection>
 
     <CanvasSection
       title="StagingWork"
-      note="opened from the bell beside a project's name: the person's own commits on staging, all of them; Jig's newest 20 of 34; Mark as known under way; refused, the list changed since the read, and refused with Jig's reasons — each a toast that stays until closed"
+      note="opened from the bell beside a project's name: the person's own commits on staging, all of them; Jig's newest 20 of 34; Mark as known under way; its refusals are toasts of the project's card, shown with it"
     >
       <StagingWork project="parcel-desk" :staging="ownStaging" />
       <StagingWork project="parcel-desk" :staging="manyOnStaging" />
       <StagingWork project="parcel-desk" :staging="ownStaging" :ack="{ state: 'running' }" />
-      <StagingWork
-        project="parcel-desk"
-        :staging="ownStaging"
-        :ack="{ state: 'refused', message: 'Your work on staging changed since the card was read: look at the list again.', reasons: [] }"
-      />
-      <StagingWork
-        project="parcel-desk-2"
-        :staging="ownStaging"
-        :ack="{
-          state: 'refused',
-          message: 'Jig refused the change.',
-          reasons: ['this project is not on a sound staging flow (git.flow; jig doctor names what is wrong)'],
-        }"
-      />
     </CanvasSection>
 
     <CanvasSection

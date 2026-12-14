@@ -557,6 +557,30 @@ export async function readStatus(
   };
 }
 
+/**
+ * The person's own commits on staging as `jig status` lists them now — the `staging` of the `staging-unowned` item — or
+ * `undefined` where there is none. Outside the board's read slots: it answers a press of the person, who never waits behind
+ * the board's reads, and the limit it runs under is the one a write has.
+ */
+export async function readOwnStaging(
+  root: string,
+  platform: NodeJS.Platform = process.platform,
+  timeout = STAGING_WRITE_TIMEOUT_MS,
+): Promise<
+  | {
+      commits: number;
+      list: {
+        sha: string;
+        subject: string;
+        date: string;
+      }[];
+    }
+  | undefined
+> {
+  const { data } = await readJson(root, ['status'], platform, timeout);
+  return parsed(Status, data).attention.find((a) => a.kind === 'staging-unowned')?.staging;
+}
+
 /** Jig's action ids this Jig UI knows; Jig may add ids without raising `schema`, and a consumer ignores those. */
 const ACTIONS = new Set([
   'start',
@@ -1195,7 +1219,10 @@ export async function undepend(
   await readJson(root, ['queue', 'undepend', `task:${task}`, '--on', on, '--revision', String(revision)], platform);
 }
 
-/** A person's landing, promotion or review request asks the forge, and a promotion pushes first: network round trips. */
+/**
+ * A person's landing, promotion or review request asks the forge, and a promotion pushes first: network round trips. Marking
+ * their commits as known asks no forge, but walks a clone's history, which a busy machine takes long over.
+ */
 const STAGING_WRITE_TIMEOUT_MS = 2 * 60_000;
 
 /** What a person's landing on the staging branch did (`jig task land --by human --json`, Jig 0.46.0). */
@@ -1818,7 +1845,7 @@ export async function ackStaging(
   root: string,
   expect: number,
   platform: NodeJS.Platform = process.platform,
-  timeout = TIMEOUT_MS,
+  timeout = STAGING_WRITE_TIMEOUT_MS,
 ): Promise<void> {
   try {
     await ran(root, ['staging', 'ack', '--expect', String(expect)], platform, timeout);

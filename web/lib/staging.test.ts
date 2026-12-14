@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Attention, Project } from '../api';
 import {
+  ackOutcome,
   bellOf,
   candidateNote,
   candidatesLine,
@@ -11,6 +12,7 @@ import {
   promotedLine,
   requestedLine,
   reviewersLine,
+  type AckState,
 } from './staging';
 
 const item = (kind: string, more: Partial<Attention> = {}): Attention => ({
@@ -50,6 +52,24 @@ describe('bellOf', () => {
     expect(bellOf(ready([item('gate-waiting')]))).toBe('dark');
     expect(bellOf(ready([], false))).toBeUndefined();
     expect(bellOf({ id: 'shop', state: 'unreadable', code: 'timeout', upgrade: null })).toBeUndefined();
+  });
+});
+
+describe('ackOutcome', () => {
+  const refused: AckState = { state: 'refused', message: 'Jig did not answer in time', reasons: [] };
+
+  it('shows a refusal while the bell is lit, and while the project cannot be read', () => {
+    expect(ackOutcome(refused, { lit: own })).toBe('show');
+    expect(ackOutcome(refused, undefined)).toBe('show');
+  });
+
+  it('drops a refusal once the project was read and nothing is left to mark: Jig did it after the limit', () => {
+    expect(ackOutcome(refused, 'dark')).toBe('dismiss');
+  });
+
+  it('has nothing to say of a mark under way, or of none', () => {
+    expect(ackOutcome({ state: 'running' }, { lit: own })).toBe('none');
+    expect(ackOutcome(undefined, 'dark')).toBe('none');
   });
 });
 
