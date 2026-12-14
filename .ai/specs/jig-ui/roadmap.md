@@ -9,6 +9,12 @@ Phase 0 reads nothing of Jig and does not wait. No task of Phase 1 here starts b
 task of Phase 2 here starts before its Phase 2 (queue and requests) is. That half moved to Jig's
 spec `contract-queue`, released in Jig 0.31.0: Phase 2 here starts on Jig 0.31.0.
 
+Jig's next release is 1.0 (Jig's spec `stack-migration`): Jig rewritten from bash in TypeScript on
+Node. Jig's `main` is frozen until then and 0.51.x gets no fixes, so anything asked of Jig from now
+on lands in 1.0 at the earliest. 1.0 keeps every command, JSON shape and failure code this roadmap
+relies on, sourcing `.ai/scripts/jig` in Git Bash included. What it changes is in `spec.md`, Stress
+test, "Checked against Jig 1.0".
+
 ## Phase 0 — Package and release
 
 Goal: every merge reaches the maintainer's machine. Done when a merge to the default branch

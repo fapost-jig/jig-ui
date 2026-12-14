@@ -202,6 +202,57 @@ The maintainer's words, translated from Russian, in the order they were said:
   application, where the wide `read_api` scope stays inside the company.
 - **Each phase ships on its own**, as the rest of Jig UI does; no epic branch.
 
+## Proposal: the shape ai-workspace gives a hosted service
+
+**This is a proposal, not a decision.** It comes from Jig's maintainers: Jig's spec
+`stack-migration`, `research.md`, "The hosted service, as ai-workspace shapes it", read on
+2026-11-23 from the public repository, with nothing of it run. It is set down here for this spec's
+maintainer to take, change or reject.
+
+ai-workspace (lee-to/ai-workspace, Rust) has a cloud mode. The client pushes a JSON snapshot
+explicitly, and the snapshot must carry a `schema_version`. The server rejects fields it does not
+know. It also rejects a stale base: each push carries `base_revision`, and a push on an older base
+gets 409. The server is the same binary as the client (`cloud serve`), on PostgreSQL. Each tenant's
+rows are kept apart by row-level security, and sign-in goes through an outside OIDC provider. It has
+no web UI and no pull or background sync.
+
+Where it agrees with this spec: a snapshot that carries its version, and a server that refuses a
+version it cannot read ("Sync"); one artifact for both programs ("One repository, two programs").
+Where this spec's choice stays: ai-workspace's push is explicit, and here the client runs in the
+background, so the board stays current without anyone pushing by hand ("The client runs in the
+background").
+
+Proposed additions:
+
+- **Unknown fields are refused — in Jig UI's own snapshot, not in Jig's JSON.**
+  - Why not Jig's JSON: Jig adds fields without raising `schema`. A server that refused unknown
+    fields of Jig's `data` would refuse every client after a Jig release.
+  - So: the client maps Jig's answers into a snapshot shape of its own, as `JigClient` already drops
+    the keys it does not read. The server refuses any field or state value that shape does not have.
+  - What it meets: the failure mode "a private state misread as backlog would show it to the team".
+    An unknown state is refused, not guessed.
+- **A base on every change.**
+  - After the first full snapshot, each change names the snapshot the server last took from that
+    clone. A change on another base is refused (409 in ai-workspace), and the client sends a full
+    snapshot again.
+  - The base is a number the client gives its own snapshots, per clone. Jig's clone `revision`
+    cannot be that base: a change made by hand or by git does not raise it, and one snapshot is
+    built from several reads, each with its own revision. It can travel along as a hint that Jig
+    wrote something.
+  - What it meets: "pushes lost silently" and "state flickering between pushes".
+- **Sign-in as one seam shaped like OIDC.** The GitHub App stays the first way to sign in. GitLab's
+  own OAuth application (Phase 4) and a company's own identity provider would fit the same guard in
+  `http/` (`jig-ui` architecture, seam 3), without a second sign-in path.
+- **Tenants kept apart by the storage, not only by queries, once the public cloud is taken up.**
+  Records are already keyed by installation. Where many teams share one database, the database
+  would enforce that key: PostgreSQL row-level security per installation, as ai-workspace does.
+  SQLite has nothing like it, so this belongs with the set-aside "public cloud for many teams".
+
+What Jig 1.0 gives the client: nothing new for the reflection. The client reads Jig as the local
+page does, `jig … --json` per project. Jig 1.0 adds no service port, no owner's login in a task's
+JSON, and no commands to hand a task out or take one in. Those stay asked of Jig, as "What Jig has
+to provide" says.
+
 ## Open questions
 
 - How an organisation admin is led through installing the team's GitHub App on the organisation —
