@@ -7,11 +7,12 @@
 
   /**
    * The workspace's projects on a panel of their own, read or still being read, each a link that shows its card beside the
-   * list; `chosen` is the one shown, a white card on the panel's tint.
+   * list; `chosen` is the one shown, a white card on the panel's tint; `upgrading`, the projects whose upgrade runs now.
    */
   const props = defineProps<{
     projects: Listed[];
     chosen?: string;
+    upgrading?: string[];
   }>();
 
   const query = ref('');
@@ -36,7 +37,7 @@
             :aria-current="project.id === chosen ? 'page' : undefined"
           >
             <span class="min-w-0 flex-1 truncate">{{ project.id }}</span>
-            <ProjectMark :project="project" />
+            <ProjectMark :project="project" :upgrading="upgrading?.includes(project.id)" />
           </RouterLink>
         </li>
       </ul>

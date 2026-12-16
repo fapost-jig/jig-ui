@@ -77,6 +77,9 @@ dry run — the reasons it would not start, or the steps by hand and **Upgrade**
 result, worded by `web/lib/upgrade.ts`, are a toast that stays when the run needs a look, until closed, which is the Dismiss; its **Steps** open a
 dialog with the steps by hand and a request to copy for the person's agent (adr-20261027-upgrading-a-project-runs-in-the-background,
 adr-20261126-every-press-reports-in-a-toast).
+While Upgrade all runs, the line above the projects gives way to its progress — the project it is on, *n of N*, a bar
+(`upgradeAllProgress`) — and the project being upgraded spins in the list (`upgradingNow`). A card whose **Upgrade…** or
+**Check merge** a run of the machine holds (`machineBusy`) says which run it waits for in their place (`heldLine`).
 
 ## Why
 
@@ -124,6 +127,10 @@ version in the header and one count are quicker to scan than an item inside each
   machine, not a project.
 - One project at a time at first (the maintainer, 2026-10-27); Upgrade all came later,
   adr-20261029-upgrade-all-and-self-update-from-the-page.
+- A held card says why and Upgrade all shows its progress (the maintainer, task `upgrade-held-line`, 2026-12-16): a
+  button that was simply gone read as a fault, and the only sign of the run was a toast. Upgrade all's run records only what
+  it has done, so *N* is that plus the projects the page reads as still having an upgrade to make — no change to the run's
+  shape for a count.
 - Find projects shares the connect field rather than a field of its own (the maintainer, task
   `scan-projects`): the field already takes a folder and `~/`, and a found project is connected
   through the same route as a typed one.

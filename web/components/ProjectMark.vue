@@ -1,15 +1,21 @@
 <script setup lang="ts">
+  import { Loader2 } from '@lucide/vue';
   import { describe } from '@/api';
   import type { Listed } from '@/lib/projects';
   import { attentionFill, badFill } from '@/lib/tones';
 
-  /** Beside a project's name in a list: how many things need the person there, `!` when it cannot be read — why, on hover —, `…` while it is read; nothing else. */
+  /**
+   * Beside a project's name in a list: how many things need the person there, `!` when it cannot be read — why, on hover —,
+   * `…` while it is read; nothing else. `upgrading`: its upgrade runs now, a spinner before the rest.
+   */
   defineProps<{
     project: Listed;
+    upgrading?: boolean;
   }>();
 </script>
 
 <template>
+  <Loader2 v-if="upgrading" class="size-3.5 animate-spin text-muted-foreground" role="img" aria-label="being upgraded" />
   <span
     v-if="project.state === 'ready' && project.attention.length > 0"
     :class="attentionFill"

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Attention, Machine, Project } from '../api';
 import {
   agentRequest,
+  heldLine,
   jigNewer,
   jigReadKey,
   landedLine,
@@ -12,10 +13,12 @@ import {
   older,
   releaseOf,
   upgradeAllPlan,
+  upgradeAllProgress,
   upgradeLine,
   upgradeMark,
   upgradeOf,
   upgradeResult,
+  upgradingNow,
   type UpgradeRun,
 } from './upgrade';
 
@@ -224,7 +227,7 @@ describe('machineLine', () => {
     expect(machineLine(updating)?.text).toBe('Upgrade all: updating Jig on this machine…');
     expect(machineBusy(updating)).toBe(true);
     const second = m({ upgradeAll: { state: 'running', since: at, current: 'b', upgraded: ['a'] } });
-    expect(machineLine(second)).toEqual({ text: 'Upgrade all: upgrading b… (done: a)', tone: 'quiet', reasons: [], ended: false });
+    expect(machineLine(second)).toEqual({ text: 'Upgrade all: upgrading b, 2 of 2… (done: a)', tone: 'quiet', reasons: [], ended: false });
   });
 
   it('says what Upgrade all came to, and why it stopped', () => {
@@ -394,5 +397,78 @@ describe('jigReadKey', () => {
     expect(jigReadKey([{ id: 'a' }, { id: 'b' }], { ...quiet, release: '0.47.0' })).not.toBe(key);
     expect(jigReadKey([{ id: 'a' }], quiet)).not.toBe(key);
     expect(jigReadKey([{ id: 'a' }, { id: 'b' }, { id: 'c' }], quiet)).not.toBe(key);
+  });
+});
+
+describe('heldLine', () => {
+  const at = '2026-12-16T13:14:39Z';
+  const m = (machine: Partial<Machine>): Machine => ({ release: null, selfUpdate: null, upgradeAll: null, landingAll: false, ...machine });
+  const all = (current: string | null) => m({ upgradeAll: { state: 'running', since: at, current, upgraded: [] } });
+  const waiting: Project = {
+    ...(ready('w') as Extract<Project, { state: 'ready' }>),
+    mergeWait: { state: 'open', to: '0.35.0', url: 'https://x/pull/1' },
+  };
+
+  it('says which run holds the upgrade of a project that has one to make', () => {
+    expect(heldLine(all('jig-ui'), behind)).toBe('Upgrade all is under way, now on jig-ui: the upgrade waits for it to end.');
+    expect(heldLine(all(null), behind)).toBe('Upgrade all is under way: the upgrade waits for it to end.');
+    expect(heldLine(all('behind'), behind)).toBe('Upgrade all is upgrading this project now.');
+    expect(heldLine(m({ selfUpdate: { state: 'running', since: at } }), behind)).toBe(
+      "This machine's Jig is being updated: the upgrade waits for it to end.",
+    );
+    expect(heldLine(m({ landingAll: true }), waiting)).toBe('Check all merges is under way: the upgrade waits for it to end.');
+  });
+
+  it('a release out counts as an upgrade to make', () => {
+    expect(heldLine(all('a'), behind, null)).toBeDefined();
+    expect(heldLine(all('a'), { ...(ready('r') as Extract<Project, { state: 'ready' }>), jigVersion: '0.34.0' }, '0.35.0')).toBeDefined();
+  });
+
+  it('says nothing while nothing holds it, the machine is not read, or there is nothing to upgrade', () => {
+    expect(heldLine(m({}), behind)).toBeUndefined();
+    expect(heldLine(undefined, behind)).toBeUndefined();
+    expect(heldLine(all('a'), ready('fresh'))).toBeUndefined();
+    expect(heldLine(all('a'), old)).toBeUndefined();
+  });
+
+  it('says nothing of a project whose own upgrade is there to say it', () => {
+    const upgrading = { ...behind, upgrade: { state: 'running', since: at } } as Project;
+    expect(heldLine(all('behind'), upgrading)).toBeUndefined();
+  });
+});
+
+describe('upgradeAllProgress and upgradingNow', () => {
+  const at = '2026-12-16T13:14:39Z';
+  const m = (machine: Partial<Machine>): Machine => ({ release: null, selfUpdate: null, upgradeAll: null, landingAll: false, ...machine });
+  const up = (id: string) => ready(id, [item('upgrade-available', { from: '0.34.0', to: '0.35.0' })]);
+  const fresh = ready('fresh');
+
+  it('counts what was upgraded and what still has an upgrade to make, the one under way among them', () => {
+    const run = m({ upgradeAll: { state: 'running', since: at, current: 'b', upgraded: ['a'] } });
+    // `a` is upgraded but not read again yet: it still shows its upgrade, and is counted once.
+    expect(upgradeAllProgress(run, [up('a'), up('b'), up('c'), fresh])).toEqual({ current: 'b', done: 1, of: 3 });
+    expect(machineLine(run, [up('a'), up('b'), up('c'), fresh])?.text).toBe('Upgrade all: upgrading b, 2 of 3… (done: a)');
+  });
+
+  it('counts the project under way even when its read no longer shows the upgrade', () => {
+    const run = m({ upgradeAll: { state: 'running', since: at, current: 'b', upgraded: [] } });
+    expect(upgradeAllProgress(run, [ready('b'), up('c')])).toEqual({ current: 'b', done: 0, of: 2 });
+  });
+
+  it('has none when Upgrade all does not run', () => {
+    expect(upgradeAllProgress(m({}), [up('a')])).toBeUndefined();
+    expect(upgradeAllProgress(undefined, [up('a')])).toBeUndefined();
+    expect(upgradeAllProgress(m({ upgradeAll: { state: 'done', at, upgraded: ['a'], skipped: [], failed: null } }), [])).toBeUndefined();
+  });
+
+  it("marks each project's own run and the one Upgrade all is on, once", () => {
+    const running = { ...up('a'), upgrade: { state: 'running', since: at, to: '0.35.0' } } as Project;
+    expect(upgradingNow(m({ upgradeAll: { state: 'running', since: at, current: 'b', upgraded: [] } }), [running, up('b')])).toEqual([
+      'a',
+      'b',
+    ]);
+    expect(upgradingNow(m({ upgradeAll: { state: 'running', since: at, current: 'a', upgraded: [] } }), [running])).toEqual(['a']);
+    expect(upgradingNow(m({ upgradeAll: { state: 'running', since: at, current: null, upgraded: [] } }), [up('b')])).toEqual([]);
+    expect(upgradingNow(undefined, [up('b')])).toEqual([]);
   });
 });
