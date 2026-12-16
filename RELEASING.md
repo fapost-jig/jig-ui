@@ -7,7 +7,7 @@ publishing (OIDC). There is no npm token in the repository secrets.
 
 - **A merge to `main` that changes `version` in `package.json` to a stable one** (no `-`)
   publishes that version under `latest`, runs `install.sh` on
-  Linux and Windows against it (`installer.yml`, once npm serves it as `latest`), and then creates its GitHub Release
+  Linux, macOS and Windows against it (`installer.yml`, once npm serves it as `latest`), and then creates its GitHub Release
   carrying `install.sh`, which creates the tag `v<version>` on the merge commit. The line in
   `docs/installation.mdx` downloads the script from the latest release.
 - **Any other merge to `main`** publishes `<major>.<minor>.<patch + 1>-next.<run number>` under the
@@ -19,10 +19,12 @@ publishing (OIDC). There is no npm token in the repository secrets.
 - **A `v<version>` tag pushed by hand** on a commit of `main` still releases its version; the
   workflow fails unless the tag equals `v` plus the `version` in `package.json`. A version with a
   `-` (for example `v0.2.0-rc.1`) is published under `next` and gets no GitHub Release.
-- Nothing is published unless typecheck, tests and build pass on Linux and Windows first.
-  macOS is not checked before a publish: CI runs no macOS machine (the maintainer, 2026-12-16).
-  The maintainer's own `jig verify` on a Mac is the only macOS evidence, and it holds no publish;
-  the Darwin branch of `install.sh` runs for real only on a person's Mac.
+- Nothing is published unless typecheck, tests and build pass first: on Linux, macOS and Windows for
+  a release, on Linux and Windows for a `next` build. Pull requests run on Linux and Windows only. A
+  macOS-only failure stops the release run before npm, and re-running it tests the same commit: fix it in
+  a pull request of its own, whose merge publishes only a `next` build, then push the tag `v<version>` by
+  hand on the fix's merge commit to release. The `decide` job of `release.yml` says which a push is
+  (adr-20261216-macos-checks-only-a-release).
 - A version npm already has is not published again, and a GitHub Release that exists is not made
   again: a release run that failed is re-run, and stays a release
   (adr-20261030-a-version-pull-request-releases-itself).
