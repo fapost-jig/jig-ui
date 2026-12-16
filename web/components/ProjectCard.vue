@@ -67,6 +67,9 @@
     };
   }) => `${item.kind}:${item.subject.id ?? ''}`;
 
+  /** What needs the person, without the work on staging the bell says. Above the watches below, which read it at once. */
+  const items = computed(() => (props.project.state === 'ready' ? listed(props.project.attention) : []));
+
   /** The question before Close all merged is open. */
   const askingAll = ref(false);
   /** The merged tasks Close all merged would close, once there are enough for it to be offered. */
@@ -100,8 +103,6 @@
     if (typeof b !== 'object') showing.value = false;
   });
 
-  /** What needs the person, without the work on staging the bell says. */
-  const items = computed(() => (props.project.state === 'ready' ? listed(props.project.attention) : []));
   // Check merge while the upgrade waits and nothing runs on the card.
   const checkable = computed(() => merge.value !== undefined && props.project.upgrade?.state !== 'running' && !props.held);
   // Offered on a project with an upgrade to make — now, or after a self-update — and nothing about one on the card yet.
