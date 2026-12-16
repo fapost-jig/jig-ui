@@ -69,6 +69,9 @@ function absolute(path: unknown): string | undefined {
 }
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v !== '';
+/** A branch name as git allows one, led by neither `-` nor `.`: it reaches Jig's `--from`, though only after the read lists it. */
+const isBranch = (v: unknown): v is string =>
+  typeof v === 'string' && v.length <= 255 && /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/.test(v) && !/\.\.|\/\/|\/\.|\.lock(\/|$)|[./]$/.test(v);
 const isRevision = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 const field = (body: unknown, key: string): unknown =>
   typeof body === 'object' && body !== null ? (body as Record<string, unknown>)[key] : undefined;
@@ -846,6 +849,31 @@ function apiRoutes(source: ProjectSource, version: string, stop?: () => void, ne
         }
         return unwritten(c, w?.state === 'written' ? { state: 'refused', code: 'failed' } : w);
       })
+
+      // The finished task's branch the card showed the checkout on: Jig switches it to the base, or refuses `checkout-moved` when
+      // the checkout is on another by now. `jig checkout base` takes no revision — `--from` is its guard, as filing a task has
+      // none (adr-20261022-filing-a-task-carries-no-revision) — so one the page sends is not read, and Jig is not given it.
+      // Answered once the project was read again: the card's item goes.
+      .post(
+        '/api/projects/:id/checkout/base',
+        validator('json', (body: unknown) => {
+          const branch = field(body, 'branch');
+          return { branch: isBranch(branch) ? branch : undefined };
+        }),
+        async (c) => {
+          const { branch } = c.req.valid('json');
+          if (branch === undefined) return refuse(c, 422, 'usage', 'Give the branch the checkout is on.');
+          const w = await source.switchToBase(c.req.param('id'), branch);
+          if (w?.state === 'written' && w.switched) return c.json({ switched: w.switched }, 200);
+          if (w?.state === 'refused' && w.code === 'timeout') {
+            return refuse(c, 422, w.code, 'Jig did not finish in time: look at the project again before you try once more.');
+          }
+          if (w?.state === 'refused' && w.code === 'upgrading') {
+            return refuse(c, 409, w.code, "The project's Jig is being upgraded; try again once that ends.");
+          }
+          return unwritten(c, w?.state === 'written' ? { state: 'refused', code: 'failed' } : w);
+        },
+      )
 
       // `expect` and `shas` are the count of the person's own commits on staging the card showed and the ones it listed:
       // Jig marks those as known, or the mark is refused when either has moved since. Answered once the project was read

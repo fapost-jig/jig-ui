@@ -1716,6 +1716,78 @@ describe('POST /api/projects/:id/refresh', () => {
   });
 });
 
+describe('POST /api/projects/:id/checkout/base', () => {
+  let asked: unknown[][] = [];
+  const appOf = (outcome: Awaited<ReturnType<ProjectSource['switchToBase']>>) => {
+    asked = [];
+    return createApp({
+      port: PORT,
+      token: TOKEN,
+      source: {
+        ...localSource(join(webRoot, 'fake-switch')),
+        switchToBase: (...args) => {
+          asked.push(args);
+          return Promise.resolve(outcome);
+        },
+      },
+      webRoot,
+    });
+  };
+  const post = (target: Hono, body: unknown, headers: Record<string, string> = { cookie: COOKIE }) =>
+    target.request('/api/projects/x/checkout/base', {
+      method: 'POST',
+      headers: { host: HOST, 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+  const switched = { from: 'task/fix-login', to: 'main', task: 'fix-login', finished: 'abandoned', head: 'abc', fastForwarded: false };
+
+  it('answers where the checkout went, asking for the branch alone: a revision the page sends is not passed on', async () => {
+    const res = await post(appOf({ state: 'written', switched }), { branch: 'task/fix-login', revision: 7 });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ switched });
+    expect(asked).toEqual([['x', 'task/fix-login']]);
+  });
+
+  it.each([
+    ['a missing branch', {}],
+    ['an empty one', { branch: '' }],
+    ['one led by a dash', { branch: '--force' }],
+    ['one that climbs', { branch: 'task/../x' }],
+    ['one with a space', { branch: 'task/a b' }],
+    ['one that is not text', { branch: 3 }],
+  ])('refuses %s as usage, Jig not asked', async (_, body) => {
+    const res = await post(appOf({ state: 'written', switched }), body);
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('usage');
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    ['a run past the limit', { state: 'refused', code: 'timeout' }, 422, 'timeout'],
+    ['an upgrade under way', { state: 'refused', code: 'upgrading' }, 409, 'upgrading'],
+    ['a checkout that moved', { state: 'refused', code: 'checkout-moved' }, 422, 'checkout-moved'],
+    ['changes not committed', { state: 'refused', code: 'uncommitted-changes' }, 422, 'uncommitted-changes'],
+    ["Jig's failure", { state: 'refused', code: 'failed' }, 422, 'failed'],
+    ['an answer without where it went', { state: 'written' }, 422, 'failed'],
+    ['a project not connected', undefined, 404, 'not-connected'],
+  ] as const)('answers %s', async (_, outcome, status, code) => {
+    const res = await post(appOf(outcome), { branch: 'task/fix-login' });
+    expect(res.status).toBe(status);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe(code);
+  });
+
+  it('answers the state of a project that is not ready', async () => {
+    const res = await post(appOf({ id: 'x', state: 'unreadable', code: 'timeout' }), { branch: 'task/fix-login' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ project: { id: 'x', state: 'unreadable', code: 'timeout' } });
+  });
+
+  it('is refused without the token', async () => {
+    const res = await post(appOf({ state: 'written', switched }), { branch: 'task/fix-login' }, {});
+    expect(res.status).toBe(401);
+  });
+});
+
 describe('POST /api/projects/:id/housekeeping', () => {
   const appOf = (outcome: Awaited<ReturnType<ProjectSource['housekeeping']>>) =>
     createApp({

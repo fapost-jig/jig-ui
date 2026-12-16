@@ -21,6 +21,7 @@ import type {
 } from '@/api';
 import type { FinishedTask } from '@/lib/finished';
 import type { ClosingState, HousekeepingState, RefreshState } from '@/lib/projects';
+import type { SwitchState } from '@/lib/switch';
 import { refreshReport } from '@/lib/refresh';
 import type { SpecDocumentRead } from '@/lib/specs';
 import type { OwnStaging } from '@/lib/staging';
@@ -1148,6 +1149,51 @@ export const staleProject: Project = ready('nextjs-store', {
   counts: { active: 0, paused: 0, ready: 1 },
   origin: { fetchedAt: '2026-11-01T09:00:00Z', behind: 0 },
 });
+
+/** The item for a checkout left on a finished task's branch, as Jig lists it: the switch offered, and held back by changes. */
+const finishedItem = (blocked: string | null, detail: string): Attention => ({
+  kind: 'checkout-on-finished-branch',
+  subject: { type: 'project', id: null },
+  tasks: ['fix-login'],
+  title: "This checkout is still on a finished task's branch",
+  detail,
+  todo: 'jig checkout base --from task/fix-login',
+  url: null,
+  versions: null,
+  finishedBranch: { branch: 'task/fix-login', base: 'main', task: 'fix-login', finished: 'abandoned', blocked, offered: blocked === null },
+});
+export const finishedOffered = finishedItem(
+  null,
+  'task/fix-login is finished (task fix-login is abandoned); housekeeping switches this checkout to main on its next run',
+);
+export const finishedBlocked = finishedItem(
+  'uncommitted-changes',
+  'task/fix-login is finished (task fix-login is abandoned); not switched: this checkout has uncommitted changes',
+);
+export const finishedUnpushed: Attention = {
+  ...finishedItem(
+    'unpushed-commits',
+    'task/fix-login is finished (task fix-login is abandoned); not switched: it holds commits nothing else has',
+  ),
+  finishedBranch: {
+    branch: 'task/fix-login',
+    base: 'main',
+    task: 'fix-login',
+    finished: 'abandoned',
+    blocked: 'unpushed-commits',
+    offered: true,
+  },
+};
+
+/** A project whose checkout sits on a finished task's branch, its Switch on Jig's item. */
+export const finishedProject: Project = ready('jig-ui', { attention: [finishedOffered] });
+
+/** Switch to the base from a card: under way, done with the base brought up, and refused. */
+export const switchRuns: SwitchState[] = [
+  { state: 'running' },
+  { state: 'done', message: 'Switched to main: task/fix-login is finished (abandoned). main brought up to origin.' },
+  { state: 'refused', message: 'This checkout has changes that are not committed: commit them or set them aside, then switch again.' },
+];
 
 /** The person's own commits on staging, as Jig 0.46.0 lists them: all of them, and Jig's newest 20 of 34. */
 export const ownStaging: OwnStaging = {

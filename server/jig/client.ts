@@ -327,6 +327,14 @@ const CODES = new Set([
   'behind-staging',
   'shallow-clone',
   'reviewer-unknown',
+  // Jig's switch of a checkout off a finished task's branch (`jig checkout base`).
+  'not-finished',
+  'checkout-moved',
+  'uncommitted-changes',
+  'verify-running',
+  'checkout-in-use',
+  'base-elsewhere',
+  'base-missing',
   'git-level',
   // A person's merge of a task's pull request into its base (Jig 0.46.0).
   'notes-stale',
@@ -477,11 +485,23 @@ const Attention = z
         list: z.array(z.object({ sha: text, subject: text, date: text })).optional(),
       })
       .nullish(),
+    // On `checkout-on-finished-branch`: the branch the checkout sits on, the base it goes back to, the task and how it
+    // finished, and what stops housekeeping (`blocked`, a code Jig words in `detail`). Older Jigs have neither the kind
+    // nor this.
+    checkout: z
+      .object({
+        branch: text,
+        base: text,
+        task: maybe.optional(),
+        finished: text,
+        blocked: maybe.optional(),
+      })
+      .nullish(),
   })
   .refine((a) => a.kind !== 'upgrade-available' || (typeof a.versions?.from === 'string' && typeof a.versions.to === 'string'))
   .refine((a) => !UPGRADE_PULL_REQUEST.includes(a.kind) || a.pull_request != null)
   .refine((a) => a.kind !== 'staging-unowned' || a.staging == null || a.staging.commits !== undefined)
-  .transform(({ versions, pull_request, staging, actions, ...item }) => ({
+  .transform(({ versions, pull_request, staging, actions, checkout, ...item }) => ({
     ...item,
     versions: item.kind === 'upgrade-available' && versions ? { from: versions.from as string, to: versions.to as string } : null,
     // The upgrade's pull request, as the forge cache of the last `jig housekeeping` had it; only on its two kinds.
@@ -504,6 +524,20 @@ const Attention = z
               }
             : null,
           offers: actions.filter((a) => a.offered && ACTIONS.has(a.id)).map((a) => a.id),
+        }
+      : {}),
+    // The finished branch the checkout sits on and whether Jig offers the switch (its `switch-to-base` action, which the
+    // board has no button for); never Jig's command. An older Jig has no such item.
+    ...(item.kind === 'checkout-on-finished-branch' && checkout
+      ? {
+          finishedBranch: {
+            branch: checkout.branch,
+            base: checkout.base,
+            task: checkout.task ?? null,
+            finished: checkout.finished,
+            blocked: checkout.blocked ?? null,
+            offered: actions?.some((a) => a.id === 'switch-to-base' && a.offered) ?? false,
+          },
         }
       : {}),
     // The person's own work on staging, never the command that marks it as known: Jig UI puts that together itself.
@@ -1892,6 +1926,36 @@ export type Refreshed = z.output<typeof Refreshed>;
  */
 export async function refresh(root: string, platform: NodeJS.Platform = process.platform): Promise<Refreshed> {
   return parsed(Refreshed, (await readJson(root, ['refresh'], platform, REFRESH_TIMEOUT_MS)).data);
+}
+
+/** `jig checkout base` fetches nothing but may fast-forward the base and waits for git's lock. */
+const CHECKOUT_TIMEOUT_MS = 60_000;
+
+/** What `jig checkout base` did, without a path: the branch left, the base now checked out, how the task finished. */
+const Switched = z
+  .object({ from: text, to: text, task: maybe.optional(), finished: text, head: text, fast_forwarded: z.boolean() })
+  .transform(({ from, to, task, finished, head, fast_forwarded }) => ({
+    from,
+    to,
+    task: task ?? null,
+    finished,
+    head,
+    fastForwarded: fast_forwarded,
+  }));
+export type Switched = z.output<typeof Switched>;
+
+/**
+ * Switches the checkout off a finished task's branch to the base (`jig checkout base --from <branch>`). `--from` is the
+ * stale-card guard: Jig refuses `checkout-moved` when the checkout is on another branch. The command takes no
+ * `--revision`.
+ */
+export async function checkoutBase(
+  root: string,
+  from: string,
+  platform: NodeJS.Platform = process.platform,
+  timeout = CHECKOUT_TIMEOUT_MS,
+): Promise<Switched> {
+  return parsed(Switched, (await readJson(root, ['checkout', 'base', '--from', from], platform, timeout)).data);
 }
 
 /** `jig self-update` pulls the framework source's git remote: a network round trip, never a prompt (Jig sets it so). */

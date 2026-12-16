@@ -105,6 +105,11 @@
     sendingDrop,
     behindAttention,
     behindProject,
+    finishedBlocked,
+    finishedOffered,
+    finishedProject,
+    finishedUnpushed,
+    switchRuns,
     manyOnStaging,
     ownStaging,
     quietStagingProject,
@@ -501,6 +506,8 @@
       <ProjectCard :project="behindProject" />
       <ProjectCard :project="staleProject" />
       <ProjectCard v-for="(run, i) in refreshRuns" :key="`refresh-${i}`" :project="behindProject" :refresh="run" />
+      <ProjectCard :project="finishedProject" />
+      <ProjectCard v-for="(run, i) in switchRuns" :key="`switch-${i}`" :project="finishedProject" :switching="run" />
       <ProjectCard :project="stagingProject" />
       <ProjectCard :project="quietStagingProject" />
       <ProjectCard
@@ -603,6 +610,10 @@
       <AttentionItem :item="mergedAttention" project="acme" closes="close-from-attention" closing />
       <AttentionItem :item="behindAttention" project="acme" refreshable />
       <AttentionItem :item="behindAttention" project="acme" refreshable refreshing />
+      <AttentionItem :item="finishedOffered" project="acme" writes />
+      <AttentionItem :item="finishedOffered" project="acme" writes switching />
+      <AttentionItem :item="finishedUnpushed" project="acme" writes />
+      <AttentionItem :item="finishedBlocked" project="acme" writes />
       <AttentionItem
         v-for="item in pullRequestItems"
         :key="item.subject.id!"

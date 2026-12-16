@@ -10,6 +10,7 @@
   import { staleFetch } from '@/lib/refresh';
   import { reporter } from '@/lib/report';
   import { type AckState, ackOutcome, bellOf, listed } from '@/lib/staging';
+  import type { SwitchState } from '@/lib/switch';
   import { toneRule, toneText } from '@/lib/tones';
   import { mergeWaitOf, needsUpgrade, type PlanState, upgradeMark } from '@/lib/upgrade';
   import AttentionItem from './AttentionItem.vue';
@@ -43,6 +44,8 @@
     refresh?: RefreshState;
     /** Mark as known on the bell's list: under way, or what Jig refused until dismissed. */
     ack?: AckState;
+    /** Switch to the base from a finished branch's item: under way, or what came of it until dismissed. */
+    switching?: SwitchState;
   }>();
 
   const board = computed(() => `/projects/${encodeURIComponent(props.project.id)}`);
@@ -108,6 +111,9 @@
     /** Mark as known on the bell's list: the view asks Jig to mark the person's commits on staging it lists. */
     ackStaging: [expect: number, shas: string[]];
     dismissAck: [];
+    /** Switch to the base on a finished branch's item: the view runs `jig checkout base --from` that branch. */
+    switchToBase: [branch: string, base: string];
+    dismissSwitch: [];
   }>();
 
   const router = useRouter();
@@ -131,6 +137,20 @@
 
   // A write's toast goes with its card: another project shown, or the workspace left.
   onUnmounted(writing.clear);
+
+  /** What a switch off a finished branch came to, as a toast: done goes by itself; refused stays until closed. It is the project's, not a task's: the item may name none. */
+  const switched = reporter(`switch:${props.project.id}`, () => emit('dismissSwitch'));
+  watch(
+    () => props.switching,
+    (state) => {
+      if (!state) return switched.clear();
+      if (state.state === 'running') return;
+      switched.show({ kind: state.state === 'done' ? 'success' : 'error', title: state.message });
+    },
+    { immediate: true },
+  );
+
+  onUnmounted(switched.clear);
 
   /**
    * Mark as known refused: a toast that stays until closed, which is the refusal dismissed. It is the card's, not the list's:
@@ -265,6 +285,7 @@
             :asking="asking === keyOf(item)"
             :refreshable="project.upgrade?.state !== 'running'"
             :refreshing="refresh?.state === 'running'"
+            :switching="switching?.state === 'running'"
             @update:asking="(open) => (asking = open ? keyOf(item) : undefined)"
             @close="(task) => $emit('closeTask', task)"
             @merge="(task) => $emit('mergeTask', task)"
@@ -272,6 +293,7 @@
             @status="(task) => $emit('openStatus', task)"
             @unstatus="$emit('closeStatus')"
             @refresh="$emit('refresh')"
+            @switch-to-base="(branch) => $emit('switchToBase', branch, item.finishedBranch?.base ?? '')"
           />
         </li>
       </ul>

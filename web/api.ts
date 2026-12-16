@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { AppType } from '../server/http/app';
 import { housekeepingOf, type HousekeepingState, type RefreshState } from './lib/projects';
 import { refreshOf } from './lib/refresh';
+import { type SwitchState, switchOf } from './lib/switch';
 /** The server's API, typed by its own routes (`AppType`); only its type crosses into the page. */
 export const client = hc<AppType>('/');
 type Api = typeof client.api;
@@ -96,6 +97,9 @@ export type Origin = Extract<Project, { state: 'ready' }>['origin'];
 
 /** What bringing a project's clone up to origin did (`jig refresh`), without git's messages or a path. */
 export type Refreshed = Extract<Ok<Api['projects'][':id']['refresh']['$post']>, { refreshed: unknown }>['refreshed'];
+
+/** Where switching the checkout off a finished task's branch put it (`jig checkout base`). */
+export type Switched = Extract<Ok<Api['projects'][':id']['checkout']['base']['$post']>, { switched: unknown }>['switched'];
 
 export type UpgradePlan = Extract<Ok<Api['projects'][':id']['upgrade']['plan']['$post']>, { plan: unknown }>['plan'];
 
@@ -213,9 +217,22 @@ export async function runRefresh(project: string): Promise<RefreshState | undefi
   return res && refreshOf(await res.json());
 }
 
+/**
+ * Runs `jig checkout base --from <branch>` in a project (Switch to the base): where the checkout went, or why Jig did not
+ * switch it, in the page's words; `base` is the branch the card said it goes back to. `undefined` when the request did not
+ * get through, or the project cannot be read now and its state says why.
+ */
+export async function runSwitchToBase(project: string, branch: string, base: string): Promise<SwitchState | undefined> {
+  const res = await call(() =>
+    client.api.projects[':id'].checkout.base.$post({ param: { id: encodeURIComponent(project) }, json: { branch } }),
+  );
+  return res && switchOf(await res.json(), branch, base);
+}
+
 /** Housekeeping's and Refresh's answers, whatever their status. */
 export type HousekeepingAnswer = InferResponseType<Api['projects'][':id']['housekeeping']['$post']>;
 export type RefreshAnswer = InferResponseType<Api['projects'][':id']['refresh']['$post']>;
+export type SwitchAnswer = InferResponseType<Api['projects'][':id']['checkout']['base']['$post']>;
 
 /** A project's state as every read of it reports it, without the upgrade the workspace adds. */
 export type ProjectState<P = Project> = P extends unknown ? Omit<P, 'upgrade'> : never;

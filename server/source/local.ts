@@ -37,6 +37,7 @@ import {
   readSpecs,
   readStatus,
   refresh as refreshClone,
+  checkoutBase,
   ackStaging,
   readOwnStaging,
   readFinishedTasks,
@@ -1222,6 +1223,16 @@ export function localSource(
     },
     refresh(id) {
       return writing(id, [], (root) => refreshClone(root));
+    },
+    switchToBase(id, branch) {
+      return writing(id, [], async (root, read) => {
+        // Only a branch the last read lists reaches Jig's arguments; one the card no longer shows is a moved checkout.
+        const listed =
+          read.view.state === 'ready' &&
+          read.view.attention.some((a) => a.kind === 'checkout-on-finished-branch' && a.finishedBranch?.branch === branch);
+        if (!listed) throw new JigRefusal('checkout-moved');
+        return { state: 'written' as const, switched: await checkoutBase(root, branch) };
+      });
     },
     ackStaging(id, expect, shas) {
       return writing(id, [], async (root) => {

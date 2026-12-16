@@ -6,6 +6,7 @@
   import { minute } from '@/lib/clock';
   import { itemLine } from '@/lib/pr-status';
   import type { ItemWrite } from '@/lib/projects';
+  import { blockedWords } from '@/lib/switch';
   import { toneRule } from '@/lib/tones';
   import PrStatus from './PrStatus.vue';
   import WriteConfirm from './WriteConfirm.vue';
@@ -16,7 +17,7 @@
    * can be merged, landed on staging or asked where it stands from here, the item's offers; `who`: who merges it.
    * `writing`: the item's write on its way to Jig. `prStatus`: where its pull request stands is open, `read` once the
    * forge answered. `refreshable`: a clone behind origin can be brought up from here; `refreshing`: that refresh is on
-   * its way to Jig.
+   * its way to Jig. `switching`: the switch off a finished branch is on its way to Jig; `writes` lets it be offered.
    */
   const props = defineProps<{
     item: Attention;
@@ -30,6 +31,7 @@
     };
     refreshable?: boolean;
     refreshing?: boolean;
+    switching?: boolean;
   }>();
 
   defineEmits<{
@@ -44,6 +46,8 @@
     unstatus: [];
     /** Refresh on a clone behind origin: the view runs `jig refresh` in the project. */
     refresh: [];
+    /** Switch to the base on a checkout left on a finished task's branch: the view runs `jig checkout base` for that branch. */
+    switchToBase: [branch: string];
   }>();
 
   /** Knowledge waiting for the person is decided on the project's page, in its Knowledge view. */
@@ -56,6 +60,11 @@
   /** The item's task's pull request in words, from the forge cache; Jig's own lines where there is none. */
   const said = computed(() => itemLine(props.item, minute.value.getTime()));
   const task = computed(() => props.item.subject.id ?? undefined);
+  /** A checkout on a finished task's branch: Jig's switch is a button where it offers it, and why not where it does not. */
+  const finished = computed(() => props.item.finishedBranch);
+  const switchable = computed(() => finished.value?.offered === true && props.writes === true);
+  /** Instead of the command Jig gives (`todo`), which the button runs. */
+  const todo = computed(() => (finished.value ? (blockedWords(finished.value.blocked, finished.value.base) ?? '') : props.item.todo));
   const offers = computed(() => (props.writes && task.value ? (props.item.offers ?? []) : []));
 
   /** The question before the task is closed, or its pull request merged, is open: one press asks, the question's button writes. */
@@ -75,7 +84,7 @@
         <p v-if="said" class="text-[13px] text-muted-foreground">{{ said }}</p>
         <p v-else-if="item.detail" class="text-[13px] text-muted-foreground">{{ item.detail }}</p>
         <p class="text-foreground">
-          {{ said ? (who ?? '') : item.todo }}
+          {{ said ? (who ?? '') : todo }}
           <a
             v-if="link(item.url)"
             :href="link(item.url)"
@@ -88,7 +97,7 @@
           <RouterLink v-if="decide" :to="decide" class="underline underline-offset-2">Decide on the page</RouterLink>
         </p>
       </div>
-      <div v-if="offers.length || (refreshable && item.kind === 'base-behind-origin') || closes" class="flex shrink-0 gap-2">
+      <div v-if="offers.length || (refreshable && item.kind === 'base-behind-origin') || closes || switchable" class="flex shrink-0 gap-2">
         <Button
           v-if="refreshable && item.kind === 'base-behind-origin'"
           variant="outline"
@@ -98,6 +107,16 @@
           @click="$emit('refresh')"
         >
           <Loader2 v-if="refreshing" class="animate-spin" />{{ refreshing ? 'Refreshing…' : 'Refresh' }}
+        </Button>
+        <Button
+          v-if="switchable && finished"
+          variant="outline"
+          size="xs"
+          class="text-foreground"
+          :disabled="switching"
+          @click="$emit('switchToBase', finished.branch)"
+        >
+          <Loader2 v-if="switching" class="animate-spin" />{{ switching ? 'Switching…' : `Switch to ${finished.base}` }}
         </Button>
         <Button
           v-if="closes"
