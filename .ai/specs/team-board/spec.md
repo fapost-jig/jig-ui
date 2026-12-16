@@ -200,7 +200,11 @@ The maintainer's words, translated from Russian, in the order they were said:
   a contract version the server checks. These are Jig's to design; this spec only names them.
 - **GitLab is the second forge, not "some day".** A company's own GitLab has its own OAuth
   application, where the wide `read_api` scope stays inside the company.
-- **Each phase ships on its own**, as the rest of Jig UI does; no epic branch.
+- **The rest is built on an epic, `epic/team-board`, and merged once, at the end** (the maintainer,
+  2026-12-16). The team server shipped on its own in 0.8.0, but alone it only signs people in and
+  lists their projects, which helps nobody: its page was taken out of the docs until the spec is
+  finished. The background client, the owner's reflection and the team board reach users together.
+  This replaces the first decision, that each phase ships on its own.
 
 ## Proposal: the shape ai-workspace gives a hosted service
 

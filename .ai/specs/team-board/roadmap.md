@@ -4,6 +4,8 @@ Destination: a team runs its own server, every person's Jig UI keeps it current 
 the owner sees all of their projects and tasks from any device, and teammates see, claim and receive
 what can be taken — with nothing about anyone's work in progress shown to them.
 
+Epic: epic/team-board
+
 ## Phase 1 — All my projects in one place
 
 Goal: one person sees every project they write to, personal and team ones, and every state of their
