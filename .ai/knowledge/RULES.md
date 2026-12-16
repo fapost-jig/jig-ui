@@ -35,8 +35,8 @@ are added as sections of this file.
 - `install.sh` writes only Jig UI's Node.js folder and its own `jig-ui` command, never over a
   command it did not write, and installs Node.js only after its SHA-256 sum matched nodejs.org's; it
   edits no shell profile and no system setting. (spec `jig-ui`, task `install-without-node`. Checked
-  by `server/install.test.ts` and the Installer workflow on Linux and Windows; its Darwin branch only
-  by `install.test.ts`'s stand-in `uname`, adr-20261216-ci-runs-without-macos.)
+  by `server/install.test.ts` and the Installer workflow — on Linux and Windows for a change to the
+  script, on macOS too before a release carries it (adr-20261216-macos-checks-only-a-release).)
 - The running Jig UI makes one request of its own to the internet: npm's dist-tags of
   `@fapost/jig-ui`, at most once a day, none while `NO_UPDATE_NOTIFIER` is set, carrying nothing
   about the person or their projects; `createApp` asks only when `main.ts` gives it the check, and
@@ -93,9 +93,9 @@ are added as sections of this file.
 - The package is published only by `.github/workflows/release.yml`, through npm trusted
   publishing: never with a token, never from a machine, except the one-time bootstrap in
   `RELEASING.md`. The job holding `id-token: write` installs no dependencies; publishing waits for
-  the CI matrix on Linux and Windows; a tag publishes only a commit on `main`. No workflow runs on
-  macOS, so macOS is not checked before a publish (the maintainer, 2026-12-16).
-  (spec `jig-ui`, Phase 0; adr-20261216-ci-runs-without-macos. Checked in review of `.github/workflows/`.)
+  the CI matrix — Linux and Windows for every publish, macOS too for a release, and only for a release
+  (the maintainer, 2026-12-16); a tag publishes only a commit on `main`.
+  (spec `jig-ui`, Phase 0; adr-20261216-macos-checks-only-a-release. Checked in review of `.github/workflows/`.)
 - Every action in `.github/workflows/` is pinned to a full commit SHA with its version in a
   comment; Dependabot proposes updates. (spec `jig-ui`, Phase 0. Checked in review.)
 - Code passes `npm run lint` — ESLint for correctness and the layout Prettier leaves open, Prettier for the rest of the layout
