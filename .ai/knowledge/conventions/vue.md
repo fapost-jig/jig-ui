@@ -6,7 +6,7 @@ domains: []
 paths:
   - "web/**"
 summary: MAY/MUST/MUST NOT for web/ layers (views → components → components/ui), styling, lib decisions with tests, and the canvas
-reviewed_at: 2026-11-25
+reviewed_at: 2026-12-16
 ---
 # The page in Vue
 
@@ -19,6 +19,9 @@ reviewed_at: 2026-11-25
   on mount (feature-live-updates). The one exception: a write's own read lands even when a later
   one superseded it, if Jig's revision shows it newer than what is shown, so the next write goes on
   it (`newer` in `lib/knowledge.ts`, adr-20261114-knowledge-decisions-are-queued-on-the-page).
+- In `<script setup>`, a `computed` or `ref` is declared above every `watch` or `computed` that reads it: a watch's
+  getter runs at setup, and one reading a `const` declared below it throws a ReferenceError that leaves the component
+  blank — no type check or test of `lib/` sees it (task `fix-card-tdz`: the project card after `close-merged-together`).
 - Layers point one way: `views/` → `components/` → `components/ui/`; `lib/` from any of them.
 
 ```
