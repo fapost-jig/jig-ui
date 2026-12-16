@@ -6,7 +6,7 @@ domains: []
 paths:
   - "server/jig/**"
 summary: JigClient alone runs jig (execFile, bash on Windows) and validates its JSON; never reads Jig's files
-reviewed_at: 2026-12-11
+reviewed_at: 2026-12-16
 ---
 # JigClient — the only module that knows Jig
 
@@ -32,8 +32,11 @@ Why:      a change of Jig's contract must be a change here and in its contract t
 The minimum Jig the package reads is `MIN_JIG_VERSION` in `server/jig/client.ts` — 0.48.0, the first Jig that
 prints a spec's documents and its `summary` (adr-20261125-a-specs-documents-are-shown-as-written). A project on an older
 Jig is `unsupported` (never read, whatever it could offer) and the page tells to run `jig upgrade` in it; no read or write
-has a version gate of its own. The one other version is `MACHINE_VERSION_JIG_VERSION`, 0.46.0, for the machine's own `jig`
-on PATH, whose `version --json` the header reads. `jig` runs as `bash .ai/scripts/jig`; on Windows the bash is Git's,
+has a version gate of its own, but one. `FORGE_REFRESH_JIG_VERSION`, 1.1.0, gates `refreshForge`
+(`jig refresh --forge --json`, under the forge timeout; its `outcome` is `written`, `unavailable` or `none`, its `message`
+cut of paths): the timer of adr-20261216-forge-facts-are-asked-on-a-timer-while-the-page-is-open only asks a project
+whose Jig has it, since raising the minimum to 1.1.0 would leave every older project unread. The other version is
+`MACHINE_VERSION_JIG_VERSION`, 0.46.0, for the machine's own `jig` on PATH, whose `version --json` the header reads. `jig` runs as `bash .ai/scripts/jig`; on Windows the bash is Git's,
 found from `git --exec-path` (`<git>/mingw64/libexec/git-core` → `<git>/bin/bash.exe`), never a
 `bash` on PATH, which may be WSL's. It is asked once per process; a failed ask is not kept.
 

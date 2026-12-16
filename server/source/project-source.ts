@@ -72,6 +72,8 @@ export type ProjectView =
       counts: TaskCounts;
       attention: Attention[];
       housekeepingStale: boolean;
+      /** The project's Jig rereads pull requests on request (`refresh --forge`, Jig 1.1.0): Jig UI keeps their facts current while a page is open. */
+      forgeLive: boolean;
       /** How the clone stands against origin as of its last fetch; `null` while it cannot be told. */
       origin: Origin;
       /** The project is on Jig's staging flow, as its board says (`ProjectTasks.stagingFlow`). */

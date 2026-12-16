@@ -391,6 +391,7 @@ const ready = (id: string, more: Partial<Extract<Project, { state: 'ready' }>> =
   counts: { active: 11, paused: 1, ready: 3 },
   attention: [],
   housekeepingStale: false,
+  forgeLive: false,
   origin: null,
   stagingFlow: false,
   closable: [],
@@ -425,6 +426,8 @@ export const projects: Project[] = [
   { id: 'new-jig', state: 'incompatible', jigVersion: '1.0.0', upgrade: null },
   { id: 'busy', state: 'unreadable', code: 'locked', upgrade: null },
   { id: 'moved', state: 'unavailable', reason: 'missing', upgrade: null },
+  // Housekeeping is old, but Jig UI keeps the pull request facts current: no note.
+  ready('forge-live', { jigVersion: '1.1.0', attention, housekeepingStale: true, forgeLive: true }),
 ];
 
 const plan: UpgradePlan = { mode: 'copy', from: '0.34.0', to: '0.35.0', outcome: 'planned', git: null, manualSteps: [], wouldStop: [] };

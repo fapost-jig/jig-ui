@@ -36,6 +36,7 @@ import {
   readKnowledgeText,
   readMachineJig,
   readPrStatus,
+  refreshForge,
   readQueue,
   READS_AT_ONCE,
   readReviewers,
@@ -2512,5 +2513,29 @@ describe('housekeepingSummary', () => {
 
   it('has nothing to say when nothing changed', () => {
     expect(housekeepingSummary(['in progress (1):', '  pull request open: x', 'dry run: nothing was changed'])).toBeNull();
+  });
+});
+
+// refresh-forge.json is what Jig 1.1.0 printed in a clone with a GitHub origin; the unavailable one is written from its contract.
+describe('rereading the pull requests from the forge', () => {
+  it('runs refresh --forge and reads the outcome', async () => {
+    const dir = logging(`case-${cases++}`, 'refresh-forge.json');
+    await expect(refreshForge(dir)).resolves.toEqual({ outcome: 'written', message: null });
+    expect(args(dir)).toEqual(['refresh', '--forge', '--json']);
+  });
+
+  it("reads a forge that could not be asked as an answer, with Jig's line and no path", async () => {
+    await expect(refreshForge(answering(`case-${cases++}`, 'refresh-forge-unavailable.json'))).resolves.toEqual({
+      outcome: 'unavailable',
+      message: 'the forge could not be asked: gh is not logged in',
+    });
+  });
+
+  it('reads an outcome of a later Jig as an answer it does not read', async () => {
+    const dir = answering(
+      `case-${cases++}`,
+      changed('refresh-forge.json', (d) => (d.forge.outcome = 'partial')),
+    );
+    await expect(refreshForge(dir)).rejects.toBeInstanceOf(JigShapeError);
   });
 });

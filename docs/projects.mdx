@@ -76,9 +76,12 @@ readable project's card shows:
 - **A bell beside the project's name**, on Jig's staging flow: lit when commits of yours are on the staging branch that
   no task brings to the main branch ([Your work on staging](#your-work-on-staging)), dark when there are none. A lit bell
   swings now and then while its list is closed (not where your system asks for reduced motion).
-- **A note when pull request facts may be out of date.** Jig reads pull requests only during
+- **A note when pull request facts may be out of date.** Before Jig 1.1.0, Jig reads pull requests only during
   `jig housekeeping`; when its last run is old or the forge did not answer, a waiting pull request
-  may be missing until it runs.
+  may be missing until it runs. From Jig 1.1.0, Jig UI asks the forge every few minutes while the page is open and a task has a
+  pull request that is not over, and the note is left out while those asks answer. It still shows when they do not — `gh`
+  not signed in, no network — or when nothing is asked: no task's pull request is open, or one was opened by hand and Jig
+  does not know it yet.
 - **Housekeeping**, beside **Board**, runs `jig housekeeping` in the project — what Jig's session
   hook runs once a day: merged tasks' workspaces go to Jig's trash for 7 days, abandoned ones to the
   archive after 14 days, the pull request facts are read
@@ -392,7 +395,8 @@ in Jig's words, and the card stays.
 
 The ✕ is shown on a ready task whose knowledge decision is recorded and whose pull request is not
 known to have closed unmerged. What Jig knows of pull requests between commands comes from
-`jig housekeeping`; in a project where it has not run since the merge, Jig itself does not offer
+`jig housekeeping` — from Jig 1.1.0 Jig UI also asks the forge every few minutes while the page is open and a task has a pull
+request that is not over; in a project where neither has run since the merge, Jig itself does not offer
 to close the task yet, and the ✕ is there anyway, since closing asks the forge. A task without a
 recorded knowledge decision has no ✕, and its item no **Close task**: record it first (the
 `jig-consolidate` skill). Closing cannot be undone from the page.
@@ -447,15 +451,15 @@ on the staging branch, waiting for "prepare for prod", is in **On staging**:
 | Review | Pull request into staging — yours to land | the project asks for no review (`git.staging_review: none`), and landing it is yours |
 | Review | Approved | the review is approved; your agent lands it |
 | Review | No review requested yet | nobody was asked to review it: **Request review…** in its ⋯ menu asks someone |
-| Review | Pull request into staging waits for review | Jig does not know the review's state yet: it learns it at the next `jig housekeeping` |
+| Review | Pull request into staging waits for review | Jig does not know the review's state yet: it learns it at the next `jig housekeeping`, or, from Jig 1.1.0, within a few minutes while this page is open |
 | On staging | On staging, waits for prepare for prod | once it passed its test there, choose **Prepare for prod…** in its ⋯ menu, or tell your agent "prepare for prod" |
 | Ready | Promotion open, CI green | its promotion, the pull request into the main branch, is open; the note follows its state and CI and links to it |
-| Ready | Promotion opened | your agent just opened its promotion; its state and CI show after the next `jig housekeeping` |
+| Ready | Promotion opened | your agent just opened its promotion; its state and CI show after the next `jig housekeeping`, or, from Jig 1.1.0, within a few minutes while this page is open |
 | Ready | Fix not on staging yet | you took it back for a fix, and the fix has commits the staging branch does not have yet |
 | Ready | On staging | its work is on the staging branch, it does not wait there, and it has no promotion yet |
 
 A task's details show its pull request into staging and its promotion apart, each with its own state, CI, link and the
-time Jig's housekeeping last heard of it.
+time Jig last heard of it from the forge: at housekeeping, and from Jig 1.1.0 every few minutes while this page is open.
 
 **Take back for a fix** in a parked card's ⋯ menu, or a drag of the card onto **In progress**, runs
 `jig task resume <id>` with the revision of the board you saw: the task is active again, and once it
@@ -475,7 +479,7 @@ offers them:
 - **Request review…**, on a card in Review, asks the forge whom it offers — those who reviewed pull requests into
   staging most often first, else everyone the repository may ask (`jig pr reviewers`, only when you press) — and asks
   the ones you tick (`jig task request-review <id> --reviewer <login>`). Those the review already waits for are ticked.
-  The card shows their review after the next `jig housekeeping`.
+  The card shows their review after the next `jig housekeeping`, or, from Jig 1.1.0, within a few minutes while this page is open.
 - **Status…**, on a card in Review that cannot be landed — the review waits, changes were asked —, says where its pull
   request stands on the forge ([Merging a task's pull request](#merging-a-tasks-pull-request)).
 - **Prepare for prod…**, on a card in On staging, asks first, then pushes the task's branch and opens its promotion,
@@ -698,8 +702,8 @@ commands at the foot of the page is gone. The details are:
 - **Its design gate** (T3 and T4) — waiting for approval, changed after approval, or approved.
 - **Its autopilot run** — the stage it entered last and, when it stopped, the question it stopped
   on.
-- **Its pull request** — open, merged or closed, its CI, and a link, as Jig's last
-  `jig housekeeping` heard it. On the [staging flow](#tasks-on-staging), once the task waits at the
+- **Its pull request** — open, merged or closed, its CI, and a link, as Jig last heard it from the forge (at
+  `jig housekeeping`, and from Jig 1.1.0 every few minutes while this page is open). On the [staging flow](#tasks-on-staging), once the task waits at the
   staging branch or its work went there, the link is its **pull request into staging**, and the state
   and CI Jig reads are its **promotion**'s into the main branch, shown while its work is on staging.
 - **What needs you** about it, and the housekeeping flags that still stand for it.

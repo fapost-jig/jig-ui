@@ -162,3 +162,12 @@ export const landed = (projects: Listed[], project: Project): Listed[] =>
 
 /** The projects read so far, for what is worked out over read projects only (the upgrade lines, Upgrade all). */
 export const readOnes = (projects: Listed[]): Project[] => projects.filter(isRead);
+
+/**
+ * The note on a project's card that its pull request facts may be old: Jig's housekeeping is stale and Jig UI is not
+ * keeping them current — it does only for a Jig that rereads them and a forge that answered lately.
+ */
+export function prFactsNote(project: Project): string | null {
+  if (project.state !== 'ready' || !project.housekeepingStale || project.forgeLive) return null;
+  return 'Pull request facts may be out of date until Housekeeping runs.';
+}
