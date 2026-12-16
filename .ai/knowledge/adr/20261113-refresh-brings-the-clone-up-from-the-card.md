@@ -14,7 +14,7 @@ paths:
   - web/views/WorkspaceView.vue
   - web/lib/knowledge.ts
 summary: Refresh on a project's card runs jig refresh only when pressed — on Jig's base-behind-origin item and beside a fetch more than a day old —, through writing() with no revision, answering the outcome without git's messages or paths in the page's words; knowledge origin decided already is not offered
-reviewed_at: 2026-11-20
+reviewed_at: 2026-12-16
 ---
 # Refresh on a project's card brings the clone up to origin through `jig refresh`, only when pressed, and the page says the outcome in its own words
 
@@ -83,3 +83,6 @@ The maintainer asked for a button on that item, from a screenshot of it (2026-11
 
 *(Amended by task `jig-min-0-48`, 2026-11-26: Jig UI needs Jig 0.48.0, so the 0.45.0 gate (`REFRESH_JIG_VERSION`) and
 its `unsupported` refusal no longer apply: Refresh is offered on every supported project.)*
+
+*(Amended by adr-20261216-forge-facts-are-asked-on-a-timer-while-the-page-is-open, 2026-12-16: the forge-only
+`jig refresh --forge` runs on a timer while the page is open and a task has an open pull request; the fetch stays on the press.)*

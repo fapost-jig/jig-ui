@@ -7,7 +7,7 @@
   import { Card } from '@/components/ui/card';
   import { type CloseQueue, type CloseReport, closeBusy, closeReportLine, closeStateOf } from '@/lib/closes';
   import { whoMerges } from '@/lib/pr-status';
-  import { type ItemWriteState, closableTask, closeAllTasks, type HousekeepingState, type RefreshState } from '@/lib/projects';
+  import { type ItemWriteState, closableTask, closeAllTasks, type HousekeepingState, prFactsNote, type RefreshState } from '@/lib/projects';
   import { staleFetch } from '@/lib/refresh';
   import { reporter } from '@/lib/report';
   import { type AckState, ackOutcome, bellOf, listed } from '@/lib/staging';
@@ -89,6 +89,8 @@
   const closesBusy = computed(() => closeBusy(props.closes));
 
   const mark = computed(() => upgradeMark(props.project));
+  /** The note that pull request facts may be old, `null` when Jig UI keeps them current. */
+  const factsNote = computed(() => prFactsNote(props.project));
   /** The clone last fetched more than a day ago; its Refresh is beside it unless Jig's behind-origin item has one. */
   const stale = computed(() => (props.project.state === 'ready' ? staleFetch(props.project.origin) : undefined));
   const behind = computed(() => props.project.state === 'ready' && props.project.attention.some((a) => a.kind === 'base-behind-origin'));
@@ -371,9 +373,7 @@
           />
         </li>
       </ul>
-      <p v-if="project.housekeepingStale" class="text-[13px] text-muted-foreground">
-        Pull request facts may be out of date until Housekeeping runs.
-      </p>
+      <p v-if="factsNote" class="text-[13px] text-muted-foreground">{{ factsNote }}</p>
       <p v-if="stale" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
         {{ stale }}
         <Button

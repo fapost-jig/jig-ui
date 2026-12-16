@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, describe, expect, it } from 'vitest';
 import { addProject } from '../registry/projects.js';
-import { localSource } from './local.js';
+import { forgeFactsWanted, localSource } from './local.js';
 import { tilde } from './scan.js';
 import type { Change } from './project-source.js';
 
@@ -117,6 +117,8 @@ function project(
       text?: unknown;
       decision?: unknown;
     };
+    /** What `refresh --forge --json` prints once no file `hold-forge` is in the project: the outcome (`written` unless given). */
+    forge?: 'written' | 'unavailable' | 'none';
     /** What `refresh --json` prints: an envelope's `data`, or a refusal's code. */
     refresh?: unknown;
     /** What `checkout base --from <branch> --json` prints: an envelope's `data`, or a refusal's code. */
@@ -186,6 +188,10 @@ function project(
   writeFileSync(join(dir, 'plan.json'), typeof answers.plan === 'string' ? answers.plan : envelope(answers.plan ?? {}));
   writeFileSync(join(dir, 'upgrade.json'), typeof answers.upgrade === 'string' ? answers.upgrade : envelope(answers.upgrade ?? {}));
   writeFileSync(join(dir, 'land.json'), typeof answers.land === 'string' ? answers.land : envelope(answers.land ?? {}));
+  writeFileSync(
+    join(dir, 'forge.json'),
+    envelope({ forge: { kind: 'github', outcome: answers.forge ?? 'written', message: null, pull_requests: 1, open: 1, fetched_at: 'x' } }),
+  );
   writeFileSync(join(dir, 'refresh.json'), answer(answers.refresh ?? {}));
   writeFileSync(join(dir, 'checkout.json'), answer(answers.checkout ?? {}));
   writeFileSync(join(dir, 'reviewers.json'), answer(answers.reviewers ?? { source: 'assignable', candidates: [] }));
@@ -224,6 +230,7 @@ case "$*" in
   "task artifact read "*) cat artifact.json; if grep -q '"error"' artifact.json; then exit 1; fi ;;
   "staging ack "*) cat ack.err >&2; exit ${answers.ack?.code ?? 0} ;;
   "task set "*) cat set.err >&2; exit ${answers.set?.code ?? 0} ;;
+  "refresh --forge --json") while [ -f hold-forge ]; do sleep 0.05; done; cat forge.json ;;
   "refresh --json") cat refresh.json; if grep -q '"error"' refresh.json; then exit 1; fi ;;
   "checkout base --from "*" --json") cat checkout.json; if grep -q '"error"' checkout.json; then exit 1; fi ;;
   "pr reviewers --json") cat reviewers.json; if grep -q '"error"' reviewers.json; then exit 1; fi ;;
@@ -446,6 +453,7 @@ describe('localSource', () => {
         counts: { active: 2, paused: 1, ready: 1 },
         attention: [{ ...attention, versions: null }],
         housekeepingStale: true,
+        forgeLive: false,
         origin: null,
         stagingFlow: false,
         closable: [],
@@ -3678,5 +3686,200 @@ describe('localSource, a person on the staging flow', () => {
     await source.connect(dir);
     expect(await source.reviewers('staging-no-forge')).toEqual({ state: 'refused', code: 'forge-unavailable', reasons: ['refused'] });
     expect(await source.reviewers('nobody')).toBeUndefined();
+  });
+});
+
+describe('localSource, keeping pull request facts current', () => {
+  const open = { pull_request: { url: 'https://github.com/o/r/pull/1', state: 'open', ci: null, fetched_at: null } };
+  const merged = { pull_request: { url: 'https://github.com/o/r/pull/1', state: 'merged', ci: null, fetched_at: null } };
+  /** `until`, failing when the wait ran out. */
+  async function reached(done: () => boolean, ms?: number): Promise<void> {
+    await until(done, ms);
+    expect(done()).toBe(true);
+  }
+  const forged = (dir: string) =>
+    (existsSync(join(dir, 'calls.log')) ? calls(dir) : []).filter((c) => c === 'refresh --forge --json').length;
+  const withTasks = (tasks: unknown[]) => ({ tasks, hidden: 0, housekeeping: null });
+  const liveOf = async (source: ReturnType<typeof localSource>, id: string) =>
+    (await source.workspace()).find((p) => p.id === id && p.state === 'ready');
+
+  /** Follows one project for `ms` after its first read; how many times the forge was asked meanwhile. */
+  async function askedWhileFollowing(name: string, version: string, tasks: unknown[], ms = 900, following = true): Promise<number> {
+    const dir = project(name, version, { tasks: withTasks(tasks) });
+    const config = join(root, `${name}-config`);
+    await addProject(config, dir);
+    const source = localSource(config, { forgeEveryMs: 200 });
+    const stop = following ? source.subscribe(() => undefined) : () => undefined;
+    await source.workspace();
+    await delay(ms);
+    stop();
+    return forged(dir);
+  }
+
+  it('asks the forge for a followed project with a pull request that is open, again and again', async () => {
+    const dir = project('forge-open', '1.1.0', { tasks: withTasks([task('a', 'active', false, open)]) });
+    const config = join(root, 'forge-open-config');
+    await addProject(config, dir);
+    const source = localSource(config, { forgeEveryMs: 200 });
+    const stop = source.subscribe(() => undefined);
+    await source.workspace();
+    await reached(() => forged(dir) >= 2);
+    stop();
+  });
+
+  it('asks as well for a pull request the cache has no state for yet, and for a task being shipped', async () => {
+    const unknown = { pull_request: { url: 'https://github.com/o/r/pull/1', state: null, ci: null, fetched_at: null } };
+    expect(await askedWhileFollowing('forge-unknown', '1.1.0', [task('a', 'active', false, unknown)])).toBeGreaterThan(0);
+    const shipping = task('a', 'active', false, { shipping: { since: '2026-12-16T10:00:00Z' } });
+    expect(await askedWhileFollowing('forge-shipping', '1.1.0', [shipping])).toBeGreaterThan(0);
+  });
+
+  it('does not ask without a pull request that can still change', async () => {
+    expect(await askedWhileFollowing('forge-none', '1.1.0', [task('a', 'active')])).toBe(0);
+    expect(await askedWhileFollowing('forge-merged', '1.1.0', [task('a', 'active', false, merged)])).toBe(0);
+  });
+
+  it('does not ask a Jig that cannot refresh the forge', async () => {
+    expect(await askedWhileFollowing('forge-old', '1.0.0', [task('a', 'active', false, open)])).toBe(0);
+  });
+
+  it('does not ask while nobody follows', async () => {
+    expect(await askedWhileFollowing('forge-unfollowed', '1.1.0', [task('a', 'active', false, open)], 900, false)).toBe(0);
+  });
+
+  it('asks nothing once following stops', async () => {
+    const dir = project('forge-stopped', '1.1.0', { tasks: withTasks([task('a', 'active', false, open)]) });
+    const config = join(root, 'forge-stopped-config');
+    await addProject(config, dir);
+    const source = localSource(config, { forgeEveryMs: 200 });
+    const stop = source.subscribe(() => undefined);
+    await source.workspace();
+    await reached(() => forged(dir) > 0);
+    stop();
+    await delay(300); // a round under way may end
+    const after = forged(dir);
+    await delay(700);
+    expect(forged(dir)).toBe(after);
+  });
+
+  it('asks a project reopened within the interval once the interval since its last ask has passed, and not before', async () => {
+    const dir = project('forge-reopened', '1.1.0', { tasks: withTasks([task('a', 'active', false, open)]) });
+    const config = join(root, 'forge-reopened-config');
+    await addProject(config, dir);
+    // The tick is far shorter than the interval, so only the last ask's age holds a round back, not the timer's phase.
+    const source = localSource(config, { forgeEveryMs: 2_000, forgeTickMs: 100 });
+    let stop = source.subscribe(() => undefined);
+    await source.workspace();
+    await reached(() => forged(dir) === 1, 3_000);
+    const asked = Date.now();
+    await delay(1_500 - (Date.now() - asked));
+    stop();
+    stop = source.subscribe(() => undefined); // a reload, 1.5 s after the ask
+    await source.workspace();
+    await delay(1_850 - (Date.now() - asked));
+    expect(forged(dir)).toBe(1); // asked less than an interval ago
+    // Due at 2 s after the ask; a timer restarted by the reload would not ask before 3.5 s.
+    await reached(() => forged(dir) === 2, 2_600 - (Date.now() - asked));
+    stop();
+  }, 15_000);
+
+  it('calls the facts live only once the forge has written them, and again not live when it has stopped answering', async () => {
+    const dir = project('forge-live', '1.1.0', { tasks: withTasks([task('a', 'active', false, open)]) });
+    const config = join(root, 'forge-live-config');
+    await addProject(config, dir);
+    const source = localSource(config, { forgeEveryMs: 300 });
+    const stop = source.subscribe(() => undefined);
+    expect(await liveOf(source, 'forge-live')).toMatchObject({ forgeLive: false }); // supported, not asked yet
+    await reached(() => forged(dir) > 0);
+    for (
+      let n = 0;
+      n < 40 &&
+      (await liveOf(source, 'forge-live'))?.state === 'ready' &&
+      !((await liveOf(source, 'forge-live')) as { forgeLive: boolean }).forgeLive;
+      n++
+    )
+      await delay(50);
+    expect(await liveOf(source, 'forge-live')).toMatchObject({ forgeLive: true });
+    stop();
+
+    const mute = project('forge-mute', '1.1.0', { tasks: withTasks([task('a', 'active', false, open)]), forge: 'unavailable' });
+    const quiet = join(root, 'forge-mute-config');
+    await addProject(quiet, mute);
+    const second = localSource(quiet, { forgeEveryMs: 300 });
+    const stopped = second.subscribe(() => undefined);
+    await second.workspace();
+    await reached(() => forged(mute) > 1);
+    expect(await liveOf(second, 'forge-mute')).toMatchObject({ forgeLive: false });
+    stopped();
+  });
+
+  it('is waited for by an upgrade of the project: the upgrade starts once the ask has ended', async () => {
+    const item = {
+      kind: 'upgrade-available',
+      subject: { type: 'project', id: null },
+      tasks: [],
+      title: 'Jig in this project is older than on this machine',
+      detail: 'this project runs 1.1.0; this machine has 1.2.0',
+      todo: 'jig upgrade',
+      url: null,
+      versions: { from: '1.1.0', to: '1.2.0' },
+    };
+    const planned = {
+      mode: 'copy',
+      dry_run: false,
+      from: '1.1.0',
+      to: '1.2.0',
+      outcome: 'upgraded',
+      files: { placed: 3, kept: 100, removed: 0, conflicts: 0 },
+      git: null,
+      manual_steps: [],
+      would_stop: [],
+    };
+    const dir = project('forge-upgrade', '1.1.0', {
+      tasks: withTasks([task('a', 'active', false, open)]),
+      status: { attention: [item], housekeeping: null },
+      upgrade: planned,
+    });
+    writeFileSync(join(dir, 'hold-forge'), '');
+    const config = join(root, 'forge-upgrade-config');
+    await addProject(config, dir);
+    const source = localSource(config, { forgeEveryMs: 200 });
+    const stop = source.subscribe(() => undefined);
+    await source.workspace();
+    await reached(() => forged(dir) > 0); // the ask is under way, held
+    expect(await source.upgrade('forge-upgrade')).toEqual({ state: 'started' });
+    await delay(500);
+    expect(calls(dir)).not.toContain('upgrade --json');
+    rmSync(join(dir, 'hold-forge'));
+    writeFileSync(join(dir, 'go'), '');
+    await reached(() => calls(dir).includes('upgrade --json'));
+    stop();
+  });
+
+  describe('deciding whether the forge is worth asking', () => {
+    const view = (more: Record<string, unknown> = {}) => ({ state: 'ready', jigVersion: '1.1.0', shipping: [], ...more });
+    const tasks = (...cards: unknown[]) => ({ state: 'ready', tasks: cards });
+    const card = (more: Record<string, unknown>) => ({ pullRequest: null, promotion: null, ...more });
+    const wanted = (v: unknown, t: unknown, upgrading = false) => forgeFactsWanted({ view: v, tasks: t } as never, upgrading);
+
+    it('wants it for a task whose pull request or promotion is not known over', () => {
+      expect(wanted(view(), tasks(card({ pullRequest: { state: 'open' } })))).toBe(true);
+      expect(wanted(view(), tasks(card({ pullRequest: { state: null } })))).toBe(true);
+      expect(wanted(view(), tasks(card({ promotion: { state: 'open' } })))).toBe(true);
+      expect(wanted(view({ shipping: ['a'] }), tasks(card({})))).toBe(true);
+    });
+
+    it('does not want it when every pull request is over, or there is none', () => {
+      expect(wanted(view(), tasks())).toBe(false);
+      expect(wanted(view(), tasks(card({})))).toBe(false);
+      expect(wanted(view(), tasks(card({ pullRequest: { state: 'merged' }, promotion: { state: 'closed' } })))).toBe(false);
+    });
+
+    it('does not want it from an older Jig, an unread project, or during an upgrade', () => {
+      const open = tasks(card({ pullRequest: { state: 'open' } }));
+      expect(wanted(view({ jigVersion: '1.0.9' }), open)).toBe(false);
+      expect(wanted({ state: 'unreadable' }, { state: 'unreadable' })).toBe(false);
+      expect(wanted(view(), open, true)).toBe(false);
+    });
   });
 });

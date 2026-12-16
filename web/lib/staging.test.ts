@@ -34,6 +34,7 @@ const ready = (attention: Attention[], stagingFlow = true, jigVersion = '0.46.0'
   counts: { active: 0, paused: 0, ready: 0 },
   attention,
   housekeepingStale: false,
+  forgeLive: false,
   origin: null,
   stagingFlow,
   closable: [],

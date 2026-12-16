@@ -9,6 +9,7 @@ import {
   fileItem,
   fileNewItem,
   fileTask,
+  FORGE_REFRESH_JIG_VERSION,
   hasJig,
   housekeeping,
   housekeepingSummary,
@@ -37,6 +38,7 @@ import {
   readSpecs,
   readStatus,
   refresh as refreshClone,
+  refreshForge,
   checkoutBase,
   ackStaging,
   readOwnStaging,
@@ -349,6 +351,8 @@ async function readProject(project: Project): Promise<Read> {
       counts: count(live),
       attention,
       housekeepingStale: status.housekeepingStale,
+      // Set from the project's last forge ask when the adapter keeps the read (`withForge`).
+      forgeLive: false,
       origin: status.origin,
       stagingFlow,
       closable: live.filter(closable).map((t) => t.id),
@@ -418,6 +422,21 @@ const releaseOut = (read: Read): boolean => read.view.state === 'ready' && read.
 /** A read that may have caught Jig mid-write: worth one more try before it is believed. */
 const torn = (read: Read): boolean => read.view.state === 'unreadable' || read.view.state === 'incompatible';
 
+/**
+ * Whether a project's pull request facts are worth asking the forge for now: its Jig rereads them on request, none of its
+ * upgrades runs, and a live task has a pull request that may still change — one the cache does not know to be merged or
+ * closed (a state not yet read counts) — or is being shipped. Without one the forge is not asked: nothing there can move.
+ */
+export function forgeFactsWanted(read: Pick<Read, 'view' | 'tasks'>, upgrading = false): boolean {
+  const { view, tasks } = read;
+  if (upgrading || view.state !== 'ready' || tasks.state !== 'ready' || !supports(view.jigVersion, FORGE_REFRESH_JIG_VERSION)) return false;
+  const over = (state: string | null | undefined) => state === 'merged' || state === 'closed';
+  return (
+    view.shipping.length > 0 ||
+    tasks.tasks.some((t) => (t.pullRequest !== null && !over(t.pullRequest.state)) || (t.promotion !== null && !over(t.promotion.state)))
+  );
+}
+
 /** What the adapter knows of one connected project. */
 interface Entry {
   project: Project;
@@ -439,6 +458,14 @@ interface Entry {
   writes: Set<Promise<unknown>>;
   /** What the last read of the finished tasks offered on each: a write on one runs only when it is there. */
   finished?: Map<string, FinishedTask['offers']>;
+  /**
+   * The forge asks, kept over a stop and the next start: a page reopened within the interval asks no sooner than one
+   * kept open. `written` is when Jig last answered that it wrote the forge cache.
+   */
+  forgeAsk?: {
+    at: number;
+    written?: number;
+  };
   /** The logins the last read of the reviewers offered: a review is asked only of them. */
   reviewers?: Set<string>;
   /**
@@ -456,6 +483,10 @@ export interface LocalOptions {
   rescanMs?: number;
   quietMs?: number;
   maxWaitMs?: number;
+  /** How often, while followed, the forge is asked for the pull requests of the projects that have one open. */
+  forgeEveryMs?: number;
+  /** How often the round looks for a project whose last ask is older than `forgeEveryMs`; a test gives its own. */
+  forgeTickMs?: number;
   /** How this machine's Jig is read; a test gives its own. */
   readJig?: () => Promise<MachineJig | null>;
 }
@@ -467,7 +498,14 @@ export interface LocalOptions {
  */
 export function localSource(
   configDir: string,
-  { rescanMs = 60_000, quietMs, maxWaitMs, readJig = readMachineJig }: LocalOptions = {},
+  {
+    rescanMs = 60_000,
+    quietMs,
+    maxWaitMs,
+    forgeEveryMs = 3 * 60_000,
+    forgeTickMs = Math.min(forgeEveryMs, 30_000),
+    readJig = readMachineJig,
+  }: LocalOptions = {},
 ): ProjectSource {
   const entries = new Map<string, Entry>();
   /** The last upgrade start or disconnect: they run one at a time, each checking what the one before changed. */
@@ -498,6 +536,15 @@ export function localSource(
   }
   const listeners = new Set<(change: Change) => void>();
   let rescan: NodeJS.Timeout | undefined;
+  let forge: NodeJS.Timeout | undefined;
+  /** Facts the forge last wrote are called live for two rounds: one missed round is no reason to show the note. */
+  const forgeLive = (entry: Entry): boolean =>
+    entry.forgeAsk?.written !== undefined && Date.now() - entry.forgeAsk.written <= 2 * forgeEveryMs;
+  /** A read as the page shows it: `forgeLive` is the adapter's to say, not Jig's version's. */
+  const withForge = (entry: Entry, read: Read): Read =>
+    read.view.state === 'ready' ? { ...read, view: { ...read.view, forgeLive: forgeLive(entry) } } : read;
+  /** The forge round under way: the next tick does not start another beside it. */
+  let asking = false;
   /** Counts the times following started; a read that finishes after a stop belongs to none. */
   let session = 0;
   const following = (): boolean => rescan !== undefined;
@@ -540,7 +587,7 @@ export function localSource(
         entry.dirty = false;
         const was = entry.readIn;
         const before = JSON.stringify(entry.shown);
-        settle(entry, await readProject(entry.project));
+        settle(entry, withForge(entry, await readProject(entry.project)));
         // Compared only with a read of this following, checked once the read is in: one from before
         // it, or from a following that ended meanwhile, was never shown through this one.
         const changed = following() && was === session && JSON.stringify(entry.shown) !== before;
@@ -832,11 +879,49 @@ export function localSource(
     }
   }
 
+  /**
+   * Asks the forge, one project at a time, for the pull requests of those that have one open and were last asked longer
+   * than an interval ago. Nothing is read again here but for the note's sake: Jig writes the forge cache, and the clone's
+   * revision rises only if a fact changed — the watch then reads the project. A failure, or a forge that cannot be asked,
+   * is the next round's to try again.
+   */
+  async function askForge(): Promise<void> {
+    if (asking) return;
+    asking = true;
+    const of = session;
+    try {
+      for (const entry of [...entries.values()]) {
+        if (!following() || session !== of) return;
+        if (entries.get(entry.project.id) !== entry) continue;
+        const read = entry.shown;
+        if (!read || entry.readIn !== of || !forgeFactsWanted(read, entry.upgrade?.state === 'running')) continue;
+        if (entry.forgeAsk && Date.now() - entry.forgeAsk.at < forgeEveryMs) continue;
+        // A read or a write under way runs Jig in the same checkout.
+        await Promise.allSettled([entry.reading, ...entry.writes]);
+        if (!following() || session !== of || entry.upgrade?.state === 'running') continue;
+        // Kept among the writes, so an upgrade or a landing starts once the ask has ended.
+        const ask = refreshForge(entry.project.path).catch(() => undefined);
+        entry.writes.add(ask);
+        const answer = await ask.finally(() => entry.writes.delete(ask));
+        const now = Date.now();
+        const wasLive = forgeLive(entry);
+        entry.forgeAsk = { at: now, written: answer?.outcome === 'written' ? now : entry.forgeAsk?.written };
+        // The note goes once the facts are live; a changed fact reads the project by itself, this one changes none.
+        if (forgeLive(entry) !== wasLive && entries.get(entry.project.id) === entry) await refresh(entry);
+      }
+    } finally {
+      asking = false;
+    }
+  }
+
   function start(): void {
     session++;
     known = undefined;
     rescan = setInterval(() => void sweep(), rescanMs);
     rescan.unref();
+    // Often enough that a page opened and closed within the interval still gets its round; each project is asked once per interval.
+    forge = setInterval(() => void askForge(), forgeTickMs);
+    forge.unref();
     void sweep();
   }
 
@@ -844,6 +929,8 @@ export function localSource(
   function stop(): void {
     clearInterval(rescan);
     rescan = undefined;
+    clearInterval(forge);
+    forge = undefined;
     for (const entry of entries.values()) {
       entry.watch?.close();
       entry.watch = undefined;

@@ -1928,6 +1928,27 @@ export async function refresh(root: string, platform: NodeJS.Platform = process.
   return parsed(Refreshed, (await readJson(root, ['refresh'], platform, REFRESH_TIMEOUT_MS)).data);
 }
 
+/** The first Jig whose `refresh --forge` rereads the pull requests of the tasks into the clone's forge cache. */
+export const FORGE_REFRESH_JIG_VERSION = '1.1.0';
+
+/**
+ * What `jig refresh --forge` did to the forge cache (Jig 1.1.0): `written` when it asked the forge, `unavailable` when
+ * the forge did not answer (the last cache stays), `none` when there is no forge for this clone. Jig answers all three with exit 0.
+ */
+const ForgeRefreshed = z
+  .object({ forge: z.object({ outcome: z.enum(['written', 'unavailable', 'none']), message: maybe }) })
+  .transform(({ forge }) => ({ outcome: forge.outcome, message: forge.message && withoutPaths(forge.message) }));
+export type ForgeRefreshed = z.output<typeof ForgeRefreshed>;
+
+/**
+ * Asks the forge for the pull requests of the project's tasks and writes them to the forge cache only (`jig refresh --forge`,
+ * Jig 1.1.0) — nothing in the clone moves, and the clone's revision rises only when a fact changed. It asks the forge, so
+ * it runs on a timer's turn, not at every read, and only for a project with a pull request that is not over.
+ */
+export async function refreshForge(root: string, platform: NodeJS.Platform = process.platform): Promise<ForgeRefreshed> {
+  return parsed(ForgeRefreshed, (await readJson(root, ['refresh', '--forge'], platform, FORGE_READ_TIMEOUT_MS)).data);
+}
+
 /** `jig checkout base` fetches nothing but may fast-forward the base and waits for git's lock. */
 const CHECKOUT_TIMEOUT_MS = 60_000;
 

@@ -8,7 +8,7 @@ paths:
   - server/source/local.ts
   - web/api.ts
 summary: Why the page follows projects by watching .ai/ and re-reading through Jig, what is ignored, and the measured debounce
-reviewed_at: 2026-11-19
+reviewed_at: 2026-12-16
 ---
 # Live updates
 
@@ -46,7 +46,7 @@ checkout or a hand edit (Jig's `schemas/json.md`). So the files are watched, and
   was read 26 times a minute (78 Jig runs) instead of once per write; with a write every 3 s,
   21 reads for 20 writes. The server process used ~0.4 s CPU a minute; each read runs Jig three
   times (version 0.03 s, `status --json` 0.4 s, `task list --json` 0.2 s), so three busy projects
-  cost about 0.8 of a core in Jig. With no writes, no Jig ran between rescans. A 250 ms quiet time
+  cost about 0.8 of a core in Jig. With no writes, no Jig ran between rescans (before task `board-live-pr-facts`: since then a project with a pull request not over also runs `jig refresh --forge` at most every 3 minutes, which raises the revision only when a fact changed — adr-20261216-forge-facts-are-asked-on-a-timer-while-the-page-is-open). A 250 ms quiet time
   read once per write — three times the cost. Since task `specs-and-epics` a read also runs
   `spec list --json` (~0.1 s, feature-specs), and since task `staging-columns-without-tasks` a project with no task
   listed, also `config keys --json`, for its flow — and, off the staging flow, a project with an

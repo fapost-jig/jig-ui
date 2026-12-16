@@ -127,6 +127,7 @@ describe('an item about a task’s pull request', () => {
     counts: { active: 0, paused: 0, ready: 0 },
     attention: [],
     housekeepingStale: false,
+    forgeLive: false,
     origin: null,
     stagingFlow: false,
     closable: [],

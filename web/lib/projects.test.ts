@@ -10,6 +10,7 @@ import {
   landed,
   matching,
   newerRead,
+  prFactsNote,
   readOnes,
   readProgress,
   type Reading,
@@ -33,6 +34,7 @@ const ready = (id: string, attention: Attention[] = [], closable: string[] = [])
   counts: { active: 0, paused: 0, ready: 0 },
   attention,
   housekeepingStale: false,
+  forgeLive: false,
   origin: null,
   stagingFlow: false,
   closable,
@@ -202,5 +204,20 @@ describe('housekeepingOf', () => {
       message: 'An upgrade is under way.',
       reasons: [],
     });
+  });
+});
+
+describe('the note on pull request facts', () => {
+  type Facts = Pick<Extract<Project, { state: 'ready' }>, 'housekeepingStale' | 'forgeLive'>;
+  const project = (more: Partial<Facts>): Project => ({ ...ready('p'), ...more });
+
+  it('shows for stale housekeeping and a Jig UI that does not keep the facts current', () => {
+    expect(prFactsNote(project({ housekeepingStale: true }))).toMatch(/out of date/);
+  });
+
+  it('is gone while Jig UI keeps them current, and when housekeeping is fresh', () => {
+    expect(prFactsNote(project({ housekeepingStale: true, forgeLive: true }))).toBeNull();
+    expect(prFactsNote(project({ housekeepingStale: false }))).toBeNull();
+    expect(prFactsNote(moved)).toBeNull();
   });
 });

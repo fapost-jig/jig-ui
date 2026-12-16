@@ -8,6 +8,10 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
 
 ## Unreleased
 
+- With Jig 1.1.0 or later, Jig UI keeps the pull request facts current while the page is open: every few minutes it asks the forge
+  for each project that has a task with a pull request not yet merged or closed (or one being shipped), and the board follows
+  when a fact changed, without waiting for Housekeeping. The note *Pull request facts may be out of date* is left out while
+  those asks answer. ([The note on a card](/projects))
 - While **Upgrade all** runs, the line above the projects shows which project it is on and how many of how many, with a bar,
   in place of *run jig upgrade in each*; the project being upgraded spins in the list; and a card whose **Upgrade…** is held
   meanwhile says which run it waits for instead of the button simply being gone. ([Upgrade all](/projects#upgrade-all))

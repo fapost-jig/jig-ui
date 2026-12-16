@@ -52,7 +52,8 @@ one line that brings its own (the install flow). Jig works exactly as before wit
   knowledge waiting for a decision `jig knowledge proposed`, `jig knowledge sources` and its `--diff`, and the decisions
   `jig knowledge decide` (feature-knowledge, adr-20261114-knowledge-decisions-are-queued-on-the-page), a proposed document's text
   `jig knowledge read` (adr-20261109-knowledge-text-and-drop-from-jig-0-41), `jig refresh`
-  (adr-20261113-refresh-brings-the-clone-up-from-the-card), `jig staging ack`
+  (adr-20261113-refresh-brings-the-clone-up-from-the-card), `jig refresh --forge` from Jig 1.1.0
+  (adr-20261216-forge-facts-are-asked-on-a-timer-while-the-page-is-open), `jig staging ack`
   (adr-20261118-mark-as-known-carries-the-count-the-person-saw), a person's writes on a task `jig task gate
   approved|answered` (adr-20261125-a-person-answers-a-design-at-its-gate-from-the-page), `jig task abandon`, `jig task archive|unarchive`, `jig spec drop` and `jig queue depend|undepend`
   (adr-20261118-a-person-writes-on-a-task-from-its-page), a person's steps on the staging flow `jig task
@@ -163,7 +164,9 @@ page and above the projects does any time) or
   re-read through Jig, and only a read that differs — or a project newly connected — sends
   "project X changed, revision R"; the page re-reads, served from that read (feature-live-updates) — all but a task's documents,
   which that read does not hold: they are read through Jig when the page asks
-  (adr-20261030-a-task-document-is-shown-as-written).
+  (adr-20261030-a-task-document-is-shown-as-written). While the stream is open the adapter also asks the forge, through
+  `jig refresh --forge`, for a project with a pull request not over, at most every 3 minutes; a changed fact raises the
+  clone's revision and so reaches the page the same way (adr-20261216-forge-facts-are-asked-on-a-timer-while-the-page-is-open).
 - **Change.** The page sends a write with the revision of the board it showed; ProjectSource
   runs the matching Jig command for live task ids only — a finished task's write, for an id the last read of the
   finished list showed (adr-20261118-a-person-writes-on-a-task-from-its-page) — and answers after reading the project

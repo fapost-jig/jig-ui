@@ -510,7 +510,7 @@
 
     <CanvasSection
       title="ProjectCard"
-      note="ready with attention and stale housekeeping; nothing needs you; its Jig older than the machine's, Upgrade… offered, and held while Upgrade all runs, saying so; its Jig below the minimum; each state it cannot be read in; Housekeeping under way, its report, its refusal; a merged task to close; four of them with Close all merged, its closes queued and one under way, and what a run came to as its toast — all closed, one refused, one refused by Jig for the whole project with the rest given back; a merge done, a landing refused as not approved (to the Board); pull requests in words with who merges each — the person, the agent's ship, the last housekeeping run's —, Merge… and Status… on them, a status open; a clone behind origin, one last fetched days ago, Refresh under way, the base brought up, changes in the way, a refusal; on the staging flow, the bell lit with your work there (press it), and dark with none; the bell swinging while its list is closed (not with reduced motion); Mark as known refused, each a toast that stays until closed: the list changed since the read, Jig's reasons, Jig failing without words, Jig not answering in time, an answer Jig UI does not read, the project not readable"
+      note="ready with attention and stale housekeeping, the note on pull request facts; the same with Jig UI keeping them current (no note); nothing needs you; its Jig older than the machine's, Upgrade… offered, and held while Upgrade all runs, saying so; its Jig below the minimum; each state it cannot be read in; Housekeeping under way, its report, its refusal; a merged task to close; four of them with Close all merged, its closes queued and one under way, and what a run came to as its toast — all closed, one refused, one refused by Jig for the whole project with the rest given back; a merge done, a landing refused as not approved (to the Board); pull requests in words with who merges each — the person, the agent's ship, the last housekeeping run's —, Merge… and Status… on them, a status open; a clone behind origin, one last fetched days ago, Refresh under way, the base brought up, changes in the way, a refusal; on the staging flow, the bell lit with your work there (press it), and dark with none; the bell swinging while its list is closed (not with reduced motion); Mark as known refused, each a toast that stays until closed: the list changed since the read, Jig's reasons, Jig failing without words, Jig not answering in time, an answer Jig UI does not read, the project not readable"
     >
       <ProjectCard v-for="project in projects" :key="project.id" :project="project" />
       <ProjectCard
@@ -1046,6 +1046,7 @@
             counts: { active: 0, paused: 0, ready: 0 },
             attention: [],
             housekeepingStale: false,
+            forgeLive: false,
             origin: null,
             stagingFlow: false,
             closable: [],
