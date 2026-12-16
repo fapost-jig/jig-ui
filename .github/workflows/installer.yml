@@ -1,7 +1,8 @@
 name: Installer
 
 # Runs install.sh for real — Node.js downloaded from nodejs.org, Jig UI from npm — with no Node.js on
-# PATH, on each OS. Only when the script changes, and before a stable release carries it (release.yml).
+# PATH. Only when the script changes, on Linux and Windows, and before a stable release carries it
+# (release.yml), on macOS too (adr-20261216-macos-checks-only-a-release).
 on:
   pull_request:
     paths: [install.sh, .github/workflows/installer.yml]
@@ -25,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(inputs.version && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

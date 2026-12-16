@@ -3,6 +3,11 @@ name: CI
 on:
   pull_request:
   workflow_call:
+    inputs:
+      macos:
+        description: Add macOS to the matrix; release.yml asks for it only for a release (adr-20261216-macos-checks-only-a-release).
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(inputs.macos && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

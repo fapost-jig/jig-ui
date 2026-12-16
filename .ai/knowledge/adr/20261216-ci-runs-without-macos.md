@@ -1,7 +1,7 @@
 ---
 id: adr-20261216-ci-runs-without-macos
 type: adr
-status: accepted
+status: superseded
 date: 2026-12-16
 domains: []
 paths:
