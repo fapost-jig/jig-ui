@@ -14,7 +14,7 @@ paths:
   - web/views/BoardView.vue
   - web/components/AttentionItem.vue
 summary: The Ready card's close runs jig task set status consolidated, offered when Jig offers close or only its forge cache is behind, and on Jig's staging flow only once housekeeping saw the work in the base; from Jig 0.40.0 Jig claims it against the board's revision, before that a read checks it; refusal reasons shown
-reviewed_at: 2026-11-13
+reviewed_at: 2026-12-16
 ---
 # A ready task is closed from the board with Jig's close command, offered beyond Jig's cached offer and checked against the board's revision by a read
 
@@ -80,3 +80,5 @@ Jig's contract says a cache behind the forge "can only withhold a close the comm
 *(Amended by task `jig-min-0-48`, 2026-11-26: Jig UI needs Jig 0.48.0, so the 0.40.0 gate (`CLOSE_JIG_VERSION`) and
 the older-Jig path, which read the queue's revision first and checked it in the adapter, no longer exist: the close
 always runs `--revision` and `--json` and Jig checks it.)*
+
+*(Amended by adr-20261216-closes-are-queued-on-the-projects-card, 2026-12-16: on a project's card closes queue and go one at a time, the second and later with the revision of the read after the previous close; Close all merged asks once for the set.)*

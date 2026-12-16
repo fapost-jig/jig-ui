@@ -22,7 +22,7 @@ paths:
   - web/components/StagingWork.vue
   - web/lib/staging.ts
 summary: "The workspace page: a list of the connected projects with search and the chosen one's card — Jig's attention items, the mark and count of projects whose Jig is older than the machine's, their upgrade from the card — and Find projects, which lists the Jig projects in a folder not connected yet"
-reviewed_at: 2026-11-25
+reviewed_at: 2026-12-16
 ---
 # Workspace — every connected project on one page
 
@@ -139,8 +139,13 @@ version in the header and one count are quicker to scan than an item inside each
   `revision`, from the one read, so the close carries the revision of what the card showed
   (adr-20261022-writes-carry-the-revision-of-their-read). Rejected: reading the board at the press for a
   revision — a revision of a read the person never saw; a link to the board — the drawing asked for a button.
-  A refusal is a toast that stays until closed, as Housekeeping's error does (adr-20261125-the-page-opens-tasks-and-questions-over-the-board). The item on a task's own page has no
-  button.
+  The item on a task's own page has no button.
+- **Several closes queue** (task `close-merged-together`, adr-20261216-closes-are-queued-on-the-projects-card):
+  a press queues its task ("Close queued", **Take back**) and the card's other Close task buttons stay usable;
+  **Close all merged** asks once for every closable item. The closes go to Jig one at a time, the second and
+  later with the revision of the read after the previous one — the one exception to the card's revision. A
+  refusal about one task lets the rest go on; any other gives them back. The run reports in one toast that
+  stays when anything was refused; Merge and Land wait while closes are queued.
 - The items about a task's pull request (`pull-request-waiting`, `pull-request-was-open`) say it in
   words from the forge cache — CI, whether it merges, the review, as of when — and, off the staging flow, who merges
   it: the agent while its ship waits for CI (`shipping`), nobody at `agent.git: merge` without one, else the person

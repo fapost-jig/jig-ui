@@ -15,7 +15,9 @@
    * `project`: the project the item is about, given where the item can link to its page — the workspace card.
    * `closes`: the item's task, where it can be closed as done from here. `writes`: where the item's task's pull request
    * can be merged, landed on staging or asked where it stands from here, the item's offers; `who`: who merges it.
-   * `writing`: the item's write on its way to Jig. `prStatus`: where its pull request stands is open, `read` once the
+   * `writing`: the item's merge or landing on its way to Jig. `closing`: where the item's close stands in the project's
+   * queue — waiting its turn, or on its way to Jig —; `closesBusy`: the project has closes queued or on their way, and
+   * a merge or a landing waits for them. `prStatus`: where its pull request stands is open, `read` once the
    * forge answered. `refreshable`: a clone behind origin can be brought up from here; `refreshing`: that refresh is on
    * its way to Jig. `switching`: the switch off a finished branch is on its way to Jig; `writes` lets it be offered.
    */
@@ -26,6 +28,8 @@
     writes?: boolean;
     who?: string;
     writing?: ItemWrite;
+    closing?: 'queued' | 'closing';
+    closesBusy?: boolean;
     prStatus?: {
       read?: Status;
     };
@@ -37,6 +41,8 @@
   defineEmits<{
     /** Close task, confirmed: the view closes the item's task. */
     close: [task: string];
+    /** Take back, on a close that waits its turn: the view drops it from the queue. */
+    takeBack: [task: string];
     /** Merge, confirmed: the view merges the item's task's pull request. */
     merge: [task: string];
     /** Land on staging: the view lands the item's task. */
@@ -118,24 +124,36 @@
         >
           <Loader2 v-if="switching" class="animate-spin" />{{ switching ? 'Switching…' : `Switch to ${finished.base}` }}
         </Button>
+        <template v-if="closes && closing === 'queued'">
+          <span class="self-center text-[13px] text-muted-foreground">Close queued</span>
+          <Button
+            variant="ghost"
+            size="xs"
+            class="text-foreground"
+            :aria-label="`Take back closing ${closes}`"
+            @click="$emit('takeBack', closes)"
+          >
+            Take back
+          </Button>
+        </template>
         <Button
-          v-if="closes"
+          v-else-if="closes"
           variant="outline"
           size="xs"
           class="text-foreground"
-          :disabled="writing !== undefined"
+          :disabled="writing !== undefined || closing !== undefined"
           :aria-label="`Close ${closes} as done`"
           :aria-expanded="asking"
           @click="asking = !asking"
         >
-          <Loader2 v-if="writing === 'close'" class="animate-spin" />{{ writing === 'close' ? 'Closing…' : 'Close task' }}
+          <Loader2 v-if="closing === 'closing'" class="animate-spin" />{{ closing === 'closing' ? 'Closing…' : 'Close task' }}
         </Button>
         <Button
           v-if="offers.includes('merge')"
           variant="outline"
           size="xs"
           class="text-foreground"
-          :disabled="writing !== undefined"
+          :disabled="writing !== undefined || closesBusy"
           :aria-label="`Merge ${task}'s pull request`"
           :aria-expanded="asking"
           @click="asking = !asking"
@@ -147,7 +165,7 @@
           variant="outline"
           size="xs"
           class="text-foreground"
-          :disabled="writing !== undefined"
+          :disabled="writing !== undefined || closesBusy"
           :aria-label="`Land ${task} on staging`"
           @click="$emit('land', task)"
         >
@@ -167,7 +185,7 @@
       </div>
     </div>
     <WriteConfirm
-      v-if="(closes || (offers.includes('merge') && task)) && asking && writing === undefined"
+      v-if="(closes || (offers.includes('merge') && task)) && asking && writing === undefined && closing === undefined"
       :write="closes ? 'close' : 'merge'"
       :task="closes ?? task!"
       @confirm="

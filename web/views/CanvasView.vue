@@ -86,8 +86,11 @@
     emptyBoard,
     epics,
     finished,
+    closeAllProject,
+    closeQueues,
+    closeReports,
     closingProject,
-    closings,
+    itemWrites,
     mergingProject,
     prStatusReads,
     pullRequestItems,
@@ -495,12 +498,15 @@
 
     <CanvasSection
       title="ProjectCard"
-      note="ready with attention and stale housekeeping; nothing needs you; its Jig older than the machine's, Upgrade… offered; its Jig below the minimum; each state it cannot be read in; Housekeeping under way, its report, its refusal; a merged task to close, its close under way, Jig's refusal, a merge done, a landing refused as not approved (to the Board); pull requests in words with who merges each — the person, the agent's ship, the last housekeeping run's —, Merge… and Status… on them, a status open; a clone behind origin, one last fetched days ago, Refresh under way, the base brought up, changes in the way, a refusal; on the staging flow, the bell lit with your work there (press it), and dark with none; the bell swinging while its list is closed (not with reduced motion); Mark as known refused, each a toast that stays until closed: the list changed since the read, Jig's reasons, Jig failing without words, Jig not answering in time, an answer Jig UI does not read, the project not readable"
+      note="ready with attention and stale housekeeping; nothing needs you; its Jig older than the machine's, Upgrade… offered; its Jig below the minimum; each state it cannot be read in; Housekeeping under way, its report, its refusal; a merged task to close; four of them with Close all merged, its closes queued and one under way, and what a run came to as its toast — all closed, one refused, one refused by Jig for the whole project with the rest given back; a merge done, a landing refused as not approved (to the Board); pull requests in words with who merges each — the person, the agent's ship, the last housekeeping run's —, Merge… and Status… on them, a status open; a clone behind origin, one last fetched days ago, Refresh under way, the base brought up, changes in the way, a refusal; on the staging flow, the bell lit with your work there (press it), and dark with none; the bell swinging while its list is closed (not with reduced motion); Mark as known refused, each a toast that stays until closed: the list changed since the read, Jig's reasons, Jig failing without words, Jig not answering in time, an answer Jig UI does not read, the project not readable"
     >
       <ProjectCard v-for="project in projects" :key="project.id" :project="project" />
       <ProjectCard v-for="(run, i) in housekeepingRuns" :key="`housekeeping-${i}`" :project="projects[1]!" :housekeeping="run" />
       <ProjectCard :project="closingProject" />
-      <ProjectCard v-for="(run, i) in closings" :key="`closing-${i}`" :project="closingProject" :closing="run" />
+      <ProjectCard v-for="(run, i) in itemWrites" :key="`item-write-${i}`" :project="closingProject" :item-write="run" />
+      <ProjectCard :project="closeAllProject" />
+      <ProjectCard v-for="(queue, i) in closeQueues" :key="`close-queue-${i}`" :project="closeAllProject" :closes="queue" />
+      <ProjectCard v-for="(report, i) in closeReports" :key="`close-report-${i}`" :project="closeAllProject" :close-report="report" />
       <ProjectCard :project="mergingProject" />
       <ProjectCard :project="mergingProject" :pr-status="{ task: 'merge-ready', read: prStatusReads[2]!.read }" />
       <ProjectCard :project="behindProject" />
@@ -601,13 +607,15 @@
 
     <CanvasSection
       title="AttentionItem"
-      note="no link; a pull request; another link; knowledge, on a project's card; a merged task to close, asking, closing; a clone behind origin, Refresh, refreshing; Jig 0.46.0's pull requests in the forge cache's words — to merge, held, to land on staging, open on the last housekeeping run, none in the cache (Jig's lines) —, on a card with Merge…, Land on staging, Status… where offered, asking before the merge, merging, landing, the status open; on a task's page, words only"
+      note="no link; a pull request; another link; knowledge, on a project's card; a merged task to close, asking, queued with Take back, closing; Merge… held while closes run; a clone behind origin, Refresh, refreshing; Jig 0.46.0's pull requests in the forge cache's words — to merge, held, to land on staging, open on the last housekeeping run, none in the cache (Jig's lines) —, on a card with Merge…, Land on staging, Status… where offered, asking before the merge, merging, landing, the status open; on a task's page, words only"
     >
       <AttentionItem v-for="(item, i) in attention" :key="i" :item="item" />
       <AttentionItem :item="knowledgeAttention" project="acme" />
       <AttentionItem :item="mergedAttention" project="acme" closes="close-from-attention" />
       <AttentionItem :item="mergedAttention" project="acme" closes="close-from-attention" asking />
-      <AttentionItem :item="mergedAttention" project="acme" closes="close-from-attention" closing />
+      <AttentionItem :item="mergedAttention" project="acme" closes="close-from-attention" closing="queued" />
+      <AttentionItem :item="mergedAttention" project="acme" closes="close-from-attention" closing="closing" />
+      <AttentionItem :item="pullRequestItems[0]!" project="acme" writes who="The merge is yours." closes-busy />
       <AttentionItem :item="behindAttention" project="acme" refreshable />
       <AttentionItem :item="behindAttention" project="acme" refreshable refreshing />
       <AttentionItem :item="finishedOffered" project="acme" writes />
@@ -780,12 +788,13 @@
 
     <CanvasSection
       title="WriteConfirm"
-      note="before a write the page cannot take back: closing a ready task as done, preparing one for prod, merging a pull request"
+      note="before a write the page cannot take back: closing a ready task as done, closing several merged tasks at once, preparing one for prod, merging a pull request"
     >
       <div class="flex w-72 flex-col gap-2">
         <WriteConfirm write="close" task="close-ready-task" />
         <WriteConfirm write="promote" task="staging-signal" />
         <WriteConfirm write="merge" task="merge-ready" />
+        <WriteConfirm write="close-all" :tasks="['ci-test-stage', 'fix-null-message-bot-settings', 'knowledge-sentry-selfhosted']" />
       </div>
     </CanvasSection>
 

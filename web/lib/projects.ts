@@ -1,4 +1,5 @@
 import type { Attention, HousekeepingAnswer, Project } from '../api';
+import { type CloseQueue, holds } from './closes';
 import { reasonsOf } from './refusal';
 import type { Tone } from './tones';
 
@@ -13,14 +14,14 @@ export type Listed = Project | Reading;
 
 const isRead = (p: Listed): p is Project => p.state !== 'reading';
 
-/** A person's write on a task from an item on a project's card: closing it as done, merging its pull request, landing it on staging. */
-export type ItemWrite = 'close' | 'merge' | 'land';
+/** A person's write on a task from an item on a project's card: merging its pull request, landing it on staging. Closes have a queue of their own. */
+export type ItemWrite = 'merge' | 'land';
 
 /**
  * A write on a task from a project's card: under way, what Jig did, or what it refused, until dismissed; `board` when
  * the next step is on the project's Board — a landing Jig refused as not approved, which only the Board lands without review.
  */
-export type ClosingState =
+export type ItemWriteState =
   | {
       task: string;
       write: ItemWrite;
@@ -49,6 +50,28 @@ export function closableTask(project: Project, item: Attention): string | undefi
   return project.state === 'ready' && item.kind === 'needs-consolidation' && task !== null && project.closable.includes(task)
     ? task
     : undefined;
+}
+
+/** Close all merged is offered from this many closable tasks on: one is Close task's. */
+const CLOSE_ALL_FROM = 2;
+
+/**
+ * The tasks Close all merged would queue: those the card offers to close that the queue does not hold, or none when
+ * fewer than `CLOSE_ALL_FROM` are left, so the button and its question agree.
+ */
+export function closeAllTasks(project: Project, items: readonly Attention[], queue: CloseQueue | undefined): string[] {
+  const tasks = items.map((item) => closableTask(project, item)).filter((t): t is string => t !== undefined && !holds(queue, t));
+  return tasks.length >= CLOSE_ALL_FROM ? tasks : [];
+}
+
+/**
+ * The read to show once a write has been read after: the read taken, when it is ready and its revision is past the one
+ * shown, which only grows. A read that a later one superseded never landed, and the next write must not go on the
+ * revision it was made at. The same test as `newer` in `web/lib/knowledge.ts`, over a project's read.
+ */
+export function newerRead(read: Project | undefined, shown: Listed | undefined): Project | undefined {
+  if (read?.state !== 'ready') return undefined;
+  return shown?.state === 'ready' && shown.revision >= read.revision ? undefined : read;
 }
 
 /**

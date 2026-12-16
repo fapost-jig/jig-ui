@@ -4,10 +4,12 @@ import {
   byName,
   chosen,
   closableTask,
+  closeAllTasks,
   housekeepingOf,
   knowledgeWaiting,
   landed,
   matching,
+  newerRead,
   readOnes,
   readProgress,
   type Reading,
@@ -124,6 +126,44 @@ describe('closableTask', () => {
     expect(closableTask(closing, item)).toBeUndefined();
     expect(closableTask(closing, { ...merged, subject: { type: 'project', id: null } })).toBeUndefined();
     expect(closableTask(moved, merged)).toBeUndefined();
+  });
+});
+
+describe('closeAllTasks', () => {
+  const merged = (id: string): Attention => ({ ...item, kind: 'needs-consolidation', subject: { type: 'task', id }, tasks: [id] });
+  const project = ready('p', [merged('a'), merged('b'), merged('c')], ['a', 'b', 'c']);
+  const items = project.state === 'ready' ? project.attention : [];
+
+  it('names every closable task when two or more are offered', () => {
+    expect(closeAllTasks(project, items, undefined)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('leaves out what the queue holds, queued or being written', () => {
+    expect(closeAllTasks(project, items, { queued: ['b'], sending: 'a' })).toEqual([]);
+    expect(closeAllTasks(project, items, { queued: ['c'] })).toEqual(['a', 'b']);
+  });
+
+  it('names none when fewer than two are left, or none is closable', () => {
+    expect(closeAllTasks(project, items, { queued: ['a', 'b'] })).toEqual([]);
+    expect(closeAllTasks(ready('p', items, ['a']), items, undefined)).toEqual([]);
+    expect(closeAllTasks(moved, items, undefined)).toEqual([]);
+  });
+});
+
+describe('newerRead', () => {
+  const at = (revision: number): Project => ({ ...(ready('p') as Extract<Project, { state: 'ready' }>), revision });
+
+  it('takes the read when its revision is past the one shown, or nothing is shown yet', () => {
+    expect(newerRead(at(5), at(4))).toEqual(at(5));
+    expect(newerRead(at(5), slow)).toEqual(at(5));
+    expect(newerRead(at(5), undefined)).toEqual(at(5));
+  });
+
+  it('takes none that is as old as the one shown, nor a read that is not ready or missing', () => {
+    expect(newerRead(at(5), at(5))).toBeUndefined();
+    expect(newerRead(at(4), at(5))).toBeUndefined();
+    expect(newerRead(moved, at(5))).toBeUndefined();
+    expect(newerRead(undefined, at(5))).toBeUndefined();
   });
 });
 
