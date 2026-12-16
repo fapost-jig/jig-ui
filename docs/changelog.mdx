@@ -8,6 +8,8 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
 
 ## Unreleased
 
+- The Team server page is taken out of the docs until the team board it belongs to is finished: today the server only signs
+  people in and lists their projects. `jig-ui team-server` still runs as 0.8.0 described it.
 - With Jig 1.1.0 or later, Jig UI keeps the pull request facts current while the page is open: every few minutes it asks the forge
   for each project that has a task with a pull request not yet merged or closed (or one being shipped), and the board follows
   when a fact changed, without waiting for Housekeeping. The note *Pull request facts may be out of date* is left out while
@@ -149,7 +151,7 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
   release. A sign-in cancelled on GitHub, or a sign-in or setup step the server refuses, comes back
   to the page with the reason in words; an installation shows on the admin's page as soon as GitHub
   sends them back from installing the App; the docs ask for a rate limit on `/auth/sign-in` at the
-  proxy. ([Team server](/team-server))
+  proxy.
 - A task's details on Jig 0.45.0's staging flow tell its pull request into staging apart from its
   promotion, as its card does: the link is the one into staging, the state and CI the promotion's.
   ([Task details](/projects#task-details))
