@@ -12,6 +12,7 @@
     ComboboxItemIndicator,
     ComboboxList,
     ComboboxTrigger,
+    ComboboxViewport,
   } from '@/components/ui/combobox';
   import ProjectMark from './ProjectMark.vue';
 
@@ -51,14 +52,17 @@
       <ComboboxList align="start" class="min-w-64">
         <!-- Opens empty: Reka UI would fill it with the open project's id. -->
         <ComboboxInput :display-value="() => ''" placeholder="Find a project…" aria-label="Find a project" />
-        <ComboboxEmpty>No project is called that.</ComboboxEmpty>
-        <ComboboxGroup>
-          <ComboboxItem v-for="project in projects" :key="project.id" :value="project.id" @select="emit('pick', project.id)">
-            <span class="min-w-0 flex-1 truncate">{{ project.id }}</span>
-            <ProjectMark :project="project" />
-            <ComboboxItemIndicator><Check /></ComboboxItemIndicator>
-          </ComboboxItem>
-        </ComboboxGroup>
+        <!-- The list scrolls inside the viewport: ComboboxList clips what overflows it. -->
+        <ComboboxViewport>
+          <ComboboxEmpty>No project is called that.</ComboboxEmpty>
+          <ComboboxGroup>
+            <ComboboxItem v-for="project in projects" :key="project.id" :value="project.id" @select="emit('pick', project.id)">
+              <span class="min-w-0 flex-1 truncate">{{ project.id }}</span>
+              <ProjectMark :project="project" />
+              <ComboboxItemIndicator><Check /></ComboboxItemIndicator>
+            </ComboboxItem>
+          </ComboboxGroup>
+        </ComboboxViewport>
       </ComboboxList>
     </Combobox>
     <div class="ml-auto flex shrink-0 items-center gap-2 px-2">
