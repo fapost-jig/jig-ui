@@ -15,6 +15,7 @@
     readSettings,
     runHousekeeping,
     runRefresh,
+    runSwitchToBase,
     type Settings,
   } from '@/api';
   import ConnectForm from '@/components/ConnectForm.vue';
@@ -42,6 +43,7 @@
   import { type AckState, landedLine as landedOnStaging, STAGING_DOING } from '@/lib/staging';
   import { closeRefusal, mergeRefusal, reasonsOf, stagingRefusal } from '@/lib/refusal';
   import { withConnected } from '@/lib/scan';
+  import { type SwitchState } from '@/lib/switch';
   import { settingRefusal } from '@/lib/settings';
   import { kindOf, reporter } from '@/lib/report';
   import { toneText } from '@/lib/tones';
@@ -74,6 +76,8 @@
   /** Refresh run from each card, until dismissed; a reload forgets it. */
   const refreshes = ref<Record<string, RefreshState>>({});
   const acks = ref<Record<string, AckState>>({});
+  /** Switch to the base run from each card's finished branch, until dismissed; a reload forgets it. */
+  const switches = ref<Record<string, SwitchState>>({});
   /** Housekeeping run from each card, until dismissed; a reload forgets it. */
   const housekept = ref<Record<string, HousekeepingState>>({});
   /** A task closed, merged or landed from each card's items, while Jig writes it and, after, until dismissed. */
@@ -88,6 +92,7 @@
       if (housekept.value[left]?.state !== 'running') delete housekept.value[left];
       if (refreshes.value[left]?.state !== 'running') delete refreshes.value[left];
       if (closing.value[left]?.state !== 'running') delete closing.value[left];
+      if (switches.value[left]?.state !== 'running') delete switches.value[left];
     },
   );
 
@@ -455,6 +460,16 @@
     await load();
   }
 
+  /** Switch to the base on a card: Jig takes the checkout off a finished task's branch, and the card says what came of it. */
+  async function switchToBase(id: string, branch: string, base: string): Promise<void> {
+    if (switches.value[id]?.state === 'running') return;
+    switches.value[id] = { state: 'running' };
+    const ran = await runSwitchToBase(id, branch, base);
+    if (ran) switches.value[id] = ran;
+    else delete switches.value[id];
+    await load();
+  }
+
   /**
    * Closes a merged task, merges a task's pull request or lands it on staging from its item on the card, with the
    * revision of the read the card shows, as its card on the board does; what Jig did, or its refusal in words, stays on
@@ -603,6 +618,7 @@
         :refresh="refreshes[shown.id]"
         :ack="acks[shown.id]"
         :closing="closing[shown.id]"
+        :switching="switches[shown.id]"
         :pr-status="statuses[shown.id]"
         class="min-w-0 flex-1"
         @settings="openSettings(shown.id)"
@@ -624,6 +640,8 @@
         @merge-task="(task) => writeTask(shown!.id, task, 'merge')"
         @land-task="(task) => writeTask(shown!.id, task, 'land')"
         @dismiss-close="delete closing[shown.id]"
+        @switch-to-base="(branch, base) => switchToBase(shown!.id, branch, base)"
+        @dismiss-switch="delete switches[shown.id]"
         @open-status="(task) => openStatus(shown!.id, task)"
         @close-status="delete statuses[shown.id]"
       />

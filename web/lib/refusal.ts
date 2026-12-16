@@ -24,6 +24,23 @@ export function refusal(code: string, doing: string, task: string): string {
 }
 
 /**
+ * The line for a switch off a finished task's branch that Jig refused, in Jig UI's words: what stands in the way, and the
+ * next step. A checkout that moved is the card shown as it is now; anything else as `refusal` says it.
+ */
+export function switchRefusal(code: string, branch: string, base: string): string {
+  if (code === 'checkout-moved') return `The checkout is no longer on ${branch}: the card is shown as it is now.`;
+  if (code === 'not-finished') return `${branch} is not finished any more, so the checkout stays on it.`;
+  if (code === 'uncommitted-changes') {
+    return 'This checkout has changes that are not committed: commit them or set them aside, then switch again.';
+  }
+  if (code === 'verify-running') return 'A verification is running in this checkout: switch again once it has finished.';
+  if (code === 'checkout-in-use') return 'Another Jig run is using this checkout: switch again once it has finished.';
+  if (code === 'base-elsewhere') return `${base} is checked out in another worktree of this clone, so this checkout cannot switch to it.`;
+  if (code === 'base-missing') return `There is no ${base} here to switch to.`;
+  return refusal(code, 'switching', 'the checkout');
+}
+
+/**
  * The line for a close Jig refused: a stale revision as the project having changed since it was read — a project's card
  * shows no conflict, as the board does —; Jig's own reasons, paths already cut out by the server, where it gave them —
  * the pull request not merged, the knowledge decision not recorded; a task no longer closable is said so; anything else

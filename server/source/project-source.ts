@@ -21,6 +21,7 @@ import type {
   SpecItem,
   SpecPhase,
   SpecProgress,
+  Switched,
   TaskWrite,
   Upgrade,
 } from '../jig/client.js';
@@ -48,6 +49,7 @@ export type {
   SpecItem,
   SpecPhase,
   SpecProgress,
+  Switched,
   TaskWrite,
   Upgrade,
 };
@@ -618,6 +620,8 @@ export type Written =
       summary?: string | null;
       /** What a refresh did, without git's messages or a path. */
       refreshed?: Refreshed;
+      /** Where a switch off a finished task's branch put the checkout. */
+      switched?: Switched;
       /** What a person's landing on staging did. */
       landed?: Landed;
       /** What preparing a task for prod did: its pull request into the base, and who merges it. */
@@ -795,6 +799,13 @@ export interface ProjectSource {
    * project's upgrade runs. `undefined` when no project has that id.
    */
   refresh(id: string): Promise<Written | undefined>;
+  /**
+   * Switches the project's main checkout off the finished task's branch it sits on (`jig checkout base --from`), then reads
+   * the project again, answering where it went. Run only where the last read lists a `checkout-on-finished-branch` item
+   * for `branch`, and Jig itself refuses `checkout-moved` when the checkout is on another by then; so no revision, which
+   * the command does not take. Refused `upgrading` while the project's upgrade runs. `undefined` when no project has that id.
+   */
+  switchToBase(id: string, branch: string): Promise<Written | undefined>;
   /**
    * Marks the person's own commits on staging as known (`jig staging ack`) — those of the `staging-unowned`
    * item they were shown, its count `expect` and the shas it listed; then reads the project again. No revision: refused

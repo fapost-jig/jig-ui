@@ -8,6 +8,7 @@ import {
   refusal,
   roadmapRefusal,
   stagingRefusal,
+  switchRefusal,
   writeRefusal,
 } from './refusal';
 
@@ -191,5 +192,26 @@ describe('mergeShowsStatus', () => {
     ]) {
       expect(mergeShowsStatus(code)).toBe(false);
     }
+  });
+});
+
+describe('switchRefusal', () => {
+  it.each([
+    ['checkout-moved', 'The checkout is no longer on task/x: the card is shown as it is now.'],
+    ['not-finished', 'task/x is not finished any more, so the checkout stays on it.'],
+    ['uncommitted-changes', 'This checkout has changes that are not committed: commit them or set them aside, then switch again.'],
+    ['verify-running', 'A verification is running in this checkout: switch again once it has finished.'],
+    ['checkout-in-use', 'Another Jig run is using this checkout: switch again once it has finished.'],
+    ['base-elsewhere', 'main is checked out in another worktree of this clone, so this checkout cannot switch to it.'],
+    ['base-missing', 'There is no main here to switch to.'],
+  ])('says %s in words', (code, line) => {
+    expect(switchRefusal(code, 'task/x', 'main')).toBe(line);
+  });
+
+  it("leaves any other refusal to the generic line, never a path or Jig's message", () => {
+    expect(switchRefusal('upgrading', 'task/x', 'main')).toBe(
+      'Jig is being upgraded in this project: try switching the checkout again once it has finished.',
+    );
+    expect(switchRefusal('failed', 'task/x', 'main')).toBe('Jig refused switching the checkout (failed).');
   });
 });

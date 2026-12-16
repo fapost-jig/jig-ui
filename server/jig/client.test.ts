@@ -10,6 +10,7 @@ import {
   pauseTask,
   cancelPause,
   closeTask,
+  checkoutBase,
   decideKnowledge,
   depend,
   fileItem,
@@ -1691,6 +1692,71 @@ describe('refresh', () => {
     ],
   ])('refuses %s', async (_, change) => {
     await expect(refresh(answering(`case-${cases++}`, changed('refresh-up-to-date.json', change)))).rejects.toBeInstanceOf(JigShapeError);
+  });
+});
+
+// The status-checkout-*.json and checkout-base*.json fixtures are what a build of Jig main printed in a scratch repository
+// whose checkout sat on an abandoned task's branch.
+describe('the checkout on a finished branch', () => {
+  it('reads the branch, the base, and that Jig offers the switch', async () => {
+    const read = await readStatus(answering(`case-${cases++}`, 'status-checkout-finished.json'));
+    expect(read.attention).toEqual([
+      expect.objectContaining({
+        kind: 'checkout-on-finished-branch',
+        tasks: ['fix-login'],
+        finishedBranch: { branch: 'task/fix-login', base: 'main', task: 'fix-login', finished: 'abandoned', blocked: null, offered: true },
+      }),
+    ]);
+  });
+
+  it('reads what stops it, and that Jig does not offer the switch', async () => {
+    const read = await readStatus(answering(`case-${cases++}`, 'status-checkout-blocked.json'));
+    expect(read.attention[0]?.finishedBranch).toMatchObject({ blocked: 'uncommitted-changes', offered: false });
+  });
+
+  it('reads the item of a Jig without the action as not offered, and one without its checkout as a plain item', async () => {
+    const envelope = JSON.parse(readFileSync(fixture('status-checkout-finished.json'), 'utf8'));
+    delete envelope.data.attention[0].actions;
+    const noAction = await readStatus(answering(`case-${cases++}`, JSON.stringify(envelope)));
+    expect(noAction.attention[0]?.finishedBranch?.offered).toBe(false);
+    delete envelope.data.attention[0].checkout;
+    const plain = await readStatus(answering(`case-${cases++}`, JSON.stringify(envelope)));
+    expect(plain.attention[0]).not.toHaveProperty('finishedBranch');
+  });
+
+  it('gives an older Jig no such item, whatever else it lists', async () => {
+    const read = await readStatus(answering(`case-${cases++}`, 'status-attention.json'));
+    expect(read.attention.some((a) => 'finishedBranch' in a)).toBe(false);
+  });
+
+  it('switches, and answers where the checkout went', async () => {
+    expect(await checkoutBase(answering(`case-${cases++}`, 'checkout-base.json'), 'task/fix-login')).toEqual({
+      from: 'task/fix-login',
+      to: 'main',
+      task: 'fix-login',
+      finished: 'abandoned',
+      head: '9fe2e2b796d1851eed413c076145cd0ee6717d06',
+      fastForwarded: false,
+    });
+  });
+
+  it.each([
+    ['checkout-base-moved.json', 'checkout-moved'],
+    ['checkout-base-uncommitted.json', 'uncommitted-changes'],
+  ])('refuses as %s says', async (name, code) => {
+    await expect(checkoutBase(answering(`case-${cases++}`, name, 1), 'task/other')).rejects.toMatchObject({ code });
+  });
+
+  it('refuses an answer without where it went', async () => {
+    await expect(
+      checkoutBase(
+        answering(
+          `case-${cases++}`,
+          changed('checkout-base.json', (d) => delete d.to),
+        ),
+        'task/fix-login',
+      ),
+    ).rejects.toBeInstanceOf(JigShapeError);
   });
 });
 

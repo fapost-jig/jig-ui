@@ -119,6 +119,8 @@ function project(
     };
     /** What `refresh --json` prints: an envelope's `data`, or a refusal's code. */
     refresh?: unknown;
+    /** What `checkout base --from <branch> --json` prints: an envelope's `data`, or a refusal's code. */
+    checkout?: unknown;
     /** What `pr reviewers --json` prints: an envelope's `data`, or a refusal's code. */
     reviewers?: unknown;
     /** What `task pr-status <id> --json` prints: an envelope's `data`, or a refusal's code. */
@@ -185,6 +187,7 @@ function project(
   writeFileSync(join(dir, 'upgrade.json'), typeof answers.upgrade === 'string' ? answers.upgrade : envelope(answers.upgrade ?? {}));
   writeFileSync(join(dir, 'land.json'), typeof answers.land === 'string' ? answers.land : envelope(answers.land ?? {}));
   writeFileSync(join(dir, 'refresh.json'), answer(answers.refresh ?? {}));
+  writeFileSync(join(dir, 'checkout.json'), answer(answers.checkout ?? {}));
   writeFileSync(join(dir, 'reviewers.json'), answer(answers.reviewers ?? { source: 'assignable', candidates: [] }));
   writeFileSync(join(dir, 'prstatus.json'), answer(answers.prStatus ?? 'no-pull-request'));
   const self = answers.selfUpdate ?? {};
@@ -222,6 +225,7 @@ case "$*" in
   "staging ack "*) cat ack.err >&2; exit ${answers.ack?.code ?? 0} ;;
   "task set "*) cat set.err >&2; exit ${answers.set?.code ?? 0} ;;
   "refresh --json") cat refresh.json; if grep -q '"error"' refresh.json; then exit 1; fi ;;
+  "checkout base --from "*" --json") cat checkout.json; if grep -q '"error"' checkout.json; then exit 1; fi ;;
   "pr reviewers --json") cat reviewers.json; if grep -q '"error"' reviewers.json; then exit 1; fi ;;
   "task pr-status "*) cat prstatus.json; if grep -q '"error"' prstatus.json; then exit 1; fi ;;
   housekeeping) cat housekeeping.out; cat housekeeping.err >&2; exit ${answers.housekeeping?.code ?? 0} ;;
@@ -1139,6 +1143,43 @@ describe('localSource, writing the queue', () => {
     const dir = project('refreshing-later', '0.48.0', { tasks, refresh: later });
     await source.connect(dir);
     expect(await source.refresh('refreshing-later')).toEqual({ state: 'refused', code: 'incompatible' });
+  });
+
+  it('switches the checkout off a finished branch the read lists, answers where it went, and reads the project again', async () => {
+    const status = JSON.parse(readFileSync(new URL('../jig/fixtures/status-checkout-finished.json', import.meta.url), 'utf8')).data;
+    const switched = JSON.parse(readFileSync(new URL('../jig/fixtures/checkout-base.json', import.meta.url), 'utf8')).data;
+    const dir = project('switching', '0.48.0', { tasks, status, checkout: switched });
+    await source.connect(dir);
+    const from = calls(dir).length;
+    expect(await source.switchToBase('switching', 'task/fix-login')).toEqual({
+      state: 'written',
+      switched: { from: 'task/fix-login', to: 'main', task: 'fix-login', finished: 'abandoned', head: switched.head, fastForwarded: false },
+    });
+    const ran = since(dir, from);
+    expect(ran.slice(ran.indexOf('checkout base --from task/fix-login --json') + 1)).toEqual(
+      expect.arrayContaining(['status --json', 'task list --json']),
+    );
+    expect(await source.switchToBase('nobody', 'task/fix-login')).toBeUndefined();
+  });
+
+  it('runs no switch for a branch the read does not list', async () => {
+    const status = JSON.parse(readFileSync(new URL('../jig/fixtures/status-checkout-finished.json', import.meta.url), 'utf8')).data;
+    const dir = project('switch-stale', '0.48.0', { tasks, status, checkout: {} });
+    await source.connect(dir);
+    const from = calls(dir).length;
+    expect(await source.switchToBase('switch-stale', 'task/other')).toEqual({ state: 'refused', code: 'checkout-moved' });
+    expect(since(dir, from).some((c) => c.startsWith('checkout'))).toBe(false);
+    const plain = project('switch-none', '0.48.0', { tasks });
+    await source.connect(plain);
+    expect(await source.switchToBase('switch-none', 'task/fix-login')).toEqual({ state: 'refused', code: 'checkout-moved' });
+  });
+
+  it("answers Jig's refusal of the switch by its code", async () => {
+    const status = JSON.parse(readFileSync(new URL('../jig/fixtures/status-checkout-finished.json', import.meta.url), 'utf8')).data;
+    const dir = project('switch-refused', '0.48.0', { tasks, status, checkout: 'uncommitted-changes' });
+    await source.connect(dir);
+    // Jig's own message goes on as reasons, its paths cut out.
+    expect(await source.switchToBase('switch-refused', 'task/fix-login')).toMatchObject({ state: 'refused', code: 'uncommitted-changes' });
   });
 
   // Jig 0.46.0's status of a scratch project on the staging flow: two commits of the reader's own on staging.
