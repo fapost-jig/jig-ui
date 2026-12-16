@@ -22,7 +22,7 @@
     v-bind="forwarded"
     :class="
       cn(
-        'no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))] scroll-py-1 overflow-y-auto data-empty:p-0',
+        'no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--reka-combobox-content-available-height)---spacing(9)))] scroll-py-1 overflow-y-auto data-empty:p-0',
         props.class,
       )
     "
