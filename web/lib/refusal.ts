@@ -53,6 +53,13 @@ export function closeRefusal(code: string, reasons: string[], task: string): str
   return refusal(code, 'closing', task);
 }
 
+/** A close whose outcome the page cannot know: the project cannot be read now, so what Jig did is not shown. */
+export const closeUnreadable = (project: string, task: string): string =>
+  `Jig UI cannot tell whether ${task} was closed: ${project} cannot be read now.`;
+
+/** A close Jig did not answer in a way the page could take: it may have closed the task. */
+export const closeUnanswered = (task: string): string => `Jig UI could not tell whether Jig closed ${task}: read the project again.`;
+
 /** `agent.git: none`: Jig commits nothing, so a write it makes on a branch of its own is refused; the level is a setting. */
 export const NO_COMMITS = "Jig commits nothing in this clone (agent.git is none): choose a level in the project's Settings.";
 

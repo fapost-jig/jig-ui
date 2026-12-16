@@ -5,8 +5,9 @@
   import { link, type PrStatus, type Project } from '@/api';
   import { Button } from '@/components/ui/button';
   import { Card } from '@/components/ui/card';
+  import { type CloseQueue, type CloseReport, closeBusy, closeReportLine, closeStateOf } from '@/lib/closes';
   import { whoMerges } from '@/lib/pr-status';
-  import { type ClosingState, closableTask, type HousekeepingState, type RefreshState } from '@/lib/projects';
+  import { type ItemWriteState, closableTask, closeAllTasks, type HousekeepingState, type RefreshState } from '@/lib/projects';
   import { staleFetch } from '@/lib/refresh';
   import { reporter } from '@/lib/report';
   import { type AckState, ackOutcome, bellOf, listed } from '@/lib/staging';
@@ -18,6 +19,7 @@
   import StagingWork from './StagingWork.vue';
   import StateLine from './StateLine.vue';
   import UpgradePanel from './UpgradePanel.vue';
+  import WriteConfirm from './WriteConfirm.vue';
 
   const props = defineProps<{
     project: Project;
@@ -33,8 +35,12 @@
     reading?: boolean;
     /** Housekeeping from the card: under way, or what came of it until dismissed. */
     housekeeping?: HousekeepingState;
-    /** A task closed, merged or landed from one of the card's items: under way, or what came of it until dismissed. */
-    closing?: ClosingState;
+    /** A task merged or landed from one of the card's items: under way, or what came of it until dismissed. */
+    itemWrite?: ItemWriteState;
+    /** The closes queued from the card's items, in the order pressed, and the one being written to Jig. */
+    closes?: CloseQueue;
+    /** What a run of closes came to once its queue was empty, until dismissed. */
+    closeReport?: CloseReport;
     /** The task whose pull request's status is open under its item, and the forge's answer once read. */
     prStatus?: {
       task: string;
@@ -58,6 +64,27 @@
       id: string | null;
     };
   }) => `${item.kind}:${item.subject.id ?? ''}`;
+
+  /** The question before Close all merged is open. */
+  const askingAll = ref(false);
+  /** The merged tasks Close all merged would close, once there are enough for it to be offered. */
+  const closableAll = computed(() => closeAllTasks(props.project, items.value, props.closes));
+  watch(
+    () => closableAll.value.length,
+    (n) => {
+      if (n === 0) askingAll.value = false;
+    },
+  );
+
+  // An item whose close joins the queue — by Close all merged, say — leaves its question: given back, it does not reopen unasked.
+  watch(
+    () => items.value.filter((item) => closeStateOf(props.closes, closableTask(props.project, item)) !== undefined).map(keyOf),
+    (queued) => {
+      if (asking.value !== undefined && queued.includes(asking.value)) asking.value = undefined;
+    },
+  );
+
+  const closesBusy = computed(() => closeBusy(props.closes));
 
   const mark = computed(() => upgradeMark(props.project));
   /** The clone last fetched more than a day ago; its Refresh is beside it unless Jig's behind-origin item has one. */
@@ -104,7 +131,12 @@
     /** Merge on a pull request's item, confirmed, and Land on staging: the view writes it as the person. */
     mergeTask: [task: string];
     landTask: [task: string];
-    dismissClose: [];
+    dismissItemWrite: [];
+    /** Close all merged, confirmed: the view queues each of the tasks. */
+    closeAll: [tasks: string[]];
+    /** Take back, on a queued close. */
+    takeBackClose: [task: string];
+    dismissCloses: [];
     /** Status… on a pull request's item, and its Close: the view asks the forge where it stands, or closes that. */
     openStatus: [task: string];
     closeStatus: [];
@@ -119,21 +151,40 @@
   const router = useRouter();
 
   /** What Jig did with a write from an item, as a toast: done goes by itself; refused stays until closed, and offers the Board where only it lands. */
-  const writing = reporter(`write:${props.project.id}`, () => emit('dismissClose'));
+  const writing = reporter(`write:${props.project.id}`, () => emit('dismissItemWrite'));
   watch(
-    () => props.closing,
-    (closing) => {
-      if (!closing) return writing.clear();
-      if (closing.state === 'running') return;
-      if (closing.state === 'done') return writing.show({ kind: 'success', title: closing.message });
+    () => props.itemWrite,
+    (write) => {
+      if (!write) return writing.clear();
+      if (write.state === 'running') return;
+      if (write.state === 'done') return writing.show({ kind: 'success', title: write.message });
       writing.show({
         kind: 'error',
-        title: closing.message,
-        action: closing.board ? { label: 'Land it from the Board', run: () => void router.push(board.value) } : undefined,
+        title: write.message,
+        action: write.board ? { label: 'Land it from the Board', run: () => void router.push(board.value) } : undefined,
       });
     },
     { immediate: true },
   );
+
+  /** What a run of closes came to, as a toast: all closed goes by itself; any refusal stays until closed, naming each task and how many were given back. */
+  const closed = reporter(`closes:${props.project.id}`, () => emit('dismissCloses'));
+  watch(
+    () => props.closeReport,
+    (report) => {
+      if (!report) return closed.clear();
+      const line = closeReportLine(report);
+      closed.show({
+        kind: line.ok ? 'success' : 'error',
+        title: line.title,
+        description: line.description,
+        descriptionClass: 'whitespace-pre-line',
+      });
+    },
+    { immediate: true },
+  );
+
+  onUnmounted(closed.clear);
 
   // A write's toast goes with its card: another project shown, or the workspace left.
   onUnmounted(writing.clear);
@@ -272,7 +323,24 @@
     <template v-if="project.state === 'ready'">
       <p>{{ project.counts.active }} active · {{ project.counts.paused }} paused · {{ project.counts.ready }} ready</p>
       <p v-if="items.length === 0 && typeof bell !== 'object'" class="text-[13px] text-muted-foreground">Nothing needs you here.</p>
-      <ul v-else-if="items.length > 0" class="flex flex-col gap-3" :aria-label="`What needs you in ${project.id}`">
+      <div v-if="closableAll.length > 0" class="flex flex-col gap-2">
+        <div>
+          <Button variant="outline" size="xs" :aria-expanded="askingAll" @click="askingAll = !askingAll"
+            >Close all merged ({{ closableAll.length }})</Button
+          >
+        </div>
+        <WriteConfirm
+          v-if="askingAll"
+          write="close-all"
+          :tasks="closableAll"
+          @confirm="
+            askingAll = false;
+            $emit('closeAll', closableAll);
+          "
+          @cancel="askingAll = false"
+        />
+      </div>
+      <ul v-if="items.length > 0" class="flex flex-col gap-3" :aria-label="`What needs you in ${project.id}`">
         <li v-for="(item, i) in items" :key="i">
           <AttentionItem
             :item="item"
@@ -280,7 +348,9 @@
             :closes="closableTask(project, item)"
             :writes="project.upgrade?.state !== 'running'"
             :who="whoMerges(project, item)"
-            :writing="closing?.state === 'running' && closing.task === item.subject.id ? closing.write : undefined"
+            :writing="itemWrite?.state === 'running' && itemWrite.task === item.subject.id ? itemWrite.write : undefined"
+            :closing="closeStateOf(closes, closableTask(project, item))"
+            :closes-busy="closesBusy"
             :pr-status="prStatus && prStatus.task === item.subject.id && item.taskPullRequest !== undefined ? prStatus : undefined"
             :asking="asking === keyOf(item)"
             :refreshable="project.upgrade?.state !== 'running'"
@@ -288,6 +358,7 @@
             :switching="switching?.state === 'running'"
             @update:asking="(open) => (asking = open ? keyOf(item) : undefined)"
             @close="(task) => $emit('closeTask', task)"
+            @take-back="(task) => $emit('takeBackClose', task)"
             @merge="(task) => $emit('mergeTask', task)"
             @land="(task) => $emit('landTask', task)"
             @status="(task) => $emit('openStatus', task)"

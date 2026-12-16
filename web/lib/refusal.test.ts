@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   closeRefusal,
+  closeUnanswered,
+  closeUnreadable,
   fileItemRefusal,
   mergeRefusal,
   mergeShowsStatus,
@@ -47,6 +49,13 @@ describe('closeRefusal', () => {
     ['upgrading', [], 'Jig is being upgraded in this project: try closing a again once it has finished.'],
   ])('says %s with %j in its own words', (code, reasons, line) => {
     expect(closeRefusal(code, reasons, 'a')).toBe(line);
+  });
+});
+
+describe('closes the page cannot know the outcome of', () => {
+  it('names the task and what stops the page telling', () => {
+    expect(closeUnreadable('p', 'a')).toBe('Jig UI cannot tell whether a was closed: p cannot be read now.');
+    expect(closeUnanswered('a')).toBe('Jig UI could not tell whether Jig closed a: read the project again.');
   });
 });
 

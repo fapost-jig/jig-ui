@@ -373,6 +373,16 @@ closed* carries **Close task** for a task the board would offer to close. Press 
 in the dialog that asks; the close is checked against the project as the card shows it, and a refusal
 shows as a toast in Jig's words that stays until you close it.
 
+Closes do not wait for one another on the page: press **Close task** on several items and each task shows
+*Close queued* with **Take back**, which drops it while its turn has not come; Jig UI closes them one at a time,
+each checked against the project as it stands after the one before. With two or more merged tasks on the card,
+**Close all merged (N)** asks once and queues all of them. A run ends in one toast: when every task closed it goes
+by itself; otherwise it stays until you close it and names each task Jig refused, in Jig's words. A refusal that is
+about one task — its pull request is still open — does not hold up the others. One that would refuse them all
+(the project changed since the card was read, Jig is not allowed to commit) stops the run and gives the rest back: the toast says
+how many, and they show **Close task** again. **Merge…** and **Land on staging** on the card wait while closes
+are queued or running, and closes wait while one of them runs.
+
 Jig decides whether the task may close, not Jig UI. It closes a task only once its knowledge
 decision is recorded and its pull request has merged, and it asks the forge about the merge as it
 closes. When it refuses — the pull request is still open, say — a toast that stays until you close it says why

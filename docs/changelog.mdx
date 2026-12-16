@@ -8,6 +8,11 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
 
 ## Unreleased
 
+- **Close all merged** on a project's card closes every merged task its items offer, after one question, and **Close task** on one item no
+  longer makes the others wait: each press queues its task (**Close queued**, with **Take back**), and Jig UI closes them one at a time.
+  One toast says what came of the run; a task Jig refuses is named and the rest go on, while a refusal that holds for the whole
+  project stops the run and gives the rest back to be closed again. **Merge…** and **Land on staging** wait while closes run.
+  ([Closing a task](/projects#closing-a-task))
 - The lit bell beside a project's name swings now and then while its list is closed, so that work of yours on staging is hard to
   miss without a constant motion; it stays still where your system asks for reduced motion. ([Your work on staging](/projects#your-work-on-staging))
 - **Mark as known** gives each of its two Jig runs two minutes instead of 30 s, and says why it did not mark: Jig did not answer in time (the bell

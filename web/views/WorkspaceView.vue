@@ -26,22 +26,24 @@
   import UpgradeAllDialog from '@/components/UpgradeAllDialog.vue';
   import { Button } from '@/components/ui/button';
   import { Progress } from '@/components/ui/progress';
+  import { type CloseOutcome, type CloseReport, refusesOnlyTask, useCloses } from '@/lib/closes';
   import { lastWins } from '@/lib/last-wins';
   import {
     byName,
     chosen,
-    type ClosingState,
+    type ItemWriteState,
     type HousekeepingState,
     type ItemWrite,
     landed,
     type Listed,
+    newerRead,
     readOnes,
     readProgress,
     type RefreshState,
   } from '@/lib/projects';
   import { mergedLine } from '@/lib/pr-status';
   import { type AckState, landedLine as landedOnStaging, STAGING_DOING } from '@/lib/staging';
-  import { closeRefusal, mergeRefusal, reasonsOf, stagingRefusal } from '@/lib/refusal';
+  import { closeRefusal, closeUnreadable, mergeRefusal, reasonsOf, stagingRefusal } from '@/lib/refusal';
   import { withConnected } from '@/lib/scan';
   import { type SwitchState } from '@/lib/switch';
   import { settingRefusal } from '@/lib/settings';
@@ -80,8 +82,10 @@
   const switches = ref<Record<string, SwitchState>>({});
   /** Housekeeping run from each card, until dismissed; a reload forgets it. */
   const housekept = ref<Record<string, HousekeepingState>>({});
-  /** A task closed, merged or landed from each card's items, while Jig writes it and, after, until dismissed. */
-  const closing = ref<Record<string, ClosingState>>({});
+  /** A task merged or landed from each card's items, while Jig writes it and, after, until dismissed. */
+  const itemWrite = ref<Record<string, ItemWriteState>>({});
+  /** What each card's run of closes came to, until dismissed. */
+  const closeReports = ref<Record<string, CloseReport>>({});
 
   // A finished report is shown once, as a toast on its project's card: another project shown, it is dropped, so it does
   // not come back each time the first one is shown again. A run still under way is kept, and reports when it ends.
@@ -91,7 +95,8 @@
       if (left === undefined) return;
       if (housekept.value[left]?.state !== 'running') delete housekept.value[left];
       if (refreshes.value[left]?.state !== 'running') delete refreshes.value[left];
-      if (closing.value[left]?.state !== 'running') delete closing.value[left];
+      if (itemWrite.value[left]?.state !== 'running') delete itemWrite.value[left];
+      delete closeReports.value[left];
       if (switches.value[left]?.state !== 'running') delete switches.value[left];
     },
   );
@@ -471,42 +476,82 @@
   }
 
   /**
-   * Closes a merged task, merges a task's pull request or lands it on staging from its item on the card, with the
-   * revision of the read the card shows, as its card on the board does; what Jig did, or its refusal in words, stays on
-   * the card. A landing refused as not approved sends to the Board, which lands one without review.
+   * Closes go through a queue of their own, a task at a time: Close task on several items, or Close all merged, queues
+   * them at once instead of making the later ones wait for the earlier. A merge or a landing is one write on the card as
+   * well, and the two never run together: each next close waits for it, and Merge and Land wait for the closes.
+   */
+  const closes = useCloses(
+    sendClose,
+    (id) => itemWrite.value[id]?.state === 'running',
+    (id, report) => (closeReports.value[id] = report),
+  );
+
+  /**
+   * One close with the revision of the read the card shows. The read after it is taken here and shown when it is newer:
+   * a read the change signal started meanwhile may supersede it and land later, if at all, and the next close must not go
+   * on the revision this one raised. What Jig refused is in words, and whether it would refuse the tasks behind this one
+   * too; an answer that says nothing was written is a refusal, never a close.
+   */
+  async function sendClose(id: string, task: string): Promise<CloseOutcome> {
+    const project = projects.value?.find((p) => p.id === id);
+    if (project?.state !== 'ready') return { refused: closeUnreadable(id, task), stops: true };
+    const res = await call(() =>
+      client.api.projects[':id'].tasks.close.$post({ ...param(id), json: { task, revision: project.revision } }),
+    );
+
+    const body = res && (await res.json());
+    const read = (await load())?.projects.find((p) => p.id === id);
+    const fresh = newerRead(
+      read,
+      projects.value?.find((p) => p.id === id),
+    );
+
+    if (fresh) projects.value = landed(projects.value ?? [], fresh);
+    if (!res) return { refused: closeRefusal('failed', [], task), stops: true };
+    if (body && 'written' in body) return 'closed';
+    if (body && 'error' in body) {
+      const reasons = reasonsOf(body.error);
+      return { refused: closeRefusal(body.error.code, reasons, task), stops: !refusesOnlyTask(body.error.code, reasons) };
+    }
+    return { refused: closeUnreadable(id, task), stops: true };
+  }
+
+  /**
+   * Merges a task's pull request or lands it on staging from its item on the card, with the revision of the read the
+   * card shows, as its card on the board does; what Jig did, or its refusal in words, stays on the card. A landing refused
+   * as not approved sends to the Board, which lands one without review.
    */
   async function writeTask(id: string, task: string, write: ItemWrite): Promise<void> {
     const project = projects.value?.find((p) => p.id === id);
-    if (project?.state !== 'ready' || closing.value[id]?.state === 'running') return;
-    closing.value[id] = { task, write, state: 'running' };
+    if (project?.state !== 'ready' || itemWrite.value[id]?.state === 'running' || closes.busy(id)) return;
+    itemWrite.value[id] = { task, write, state: 'running' };
     const json = { task, revision: project.revision };
     const tasks = client.api.projects[':id'].tasks;
-    const res =
-      write === 'close'
-        ? await call(() => tasks.close.$post({ ...param(id), json }))
-        : write === 'merge'
+    try {
+      const res =
+        write === 'merge'
           ? await call(() => tasks.merge.$post({ ...param(id), json }))
           : await call(() => tasks.land.$post({ ...param(id), json: { ...json, withoutReview: false } }));
 
-    const body = res && (await res.json());
-    const error = body && 'error' in body ? body.error : undefined;
-    if (error !== undefined) {
-      const reasons = reasonsOf(error);
-      const message =
-        write === 'close'
-          ? closeRefusal(error.code, reasons, task)
-          : write === 'merge'
-            ? mergeRefusal(error.code, reasons, task)
-            : stagingRefusal(error.code, reasons, STAGING_DOING.land, task);
+      const body = res && (await res.json());
+      const error = body && 'error' in body ? body.error : undefined;
+      if (error !== undefined) {
+        const reasons = reasonsOf(error);
+        const message =
+          write === 'merge' ? mergeRefusal(error.code, reasons, task) : stagingRefusal(error.code, reasons, STAGING_DOING.land, task);
 
-      closing.value[id] = { task, write, state: 'refused', message, board: write === 'land' && error.code === 'not-approved' };
+        itemWrite.value[id] = { task, write, state: 'refused', message, board: write === 'land' && error.code === 'not-approved' };
+      }
+      // A write that went through stays running until the read after it has landed, as the board's does.
+      await load();
+      if (error !== undefined) return;
+      if (body && 'merged' in body) itemWrite.value[id] = { task, write, state: 'done', message: mergedLine(task, body.merged) };
+      else if (body && 'landed' in body) itemWrite.value[id] = { task, write, state: 'done', message: landedOnStaging(task, body.landed) };
+      else delete itemWrite.value[id];
+    } finally {
+      // The closes that waited for this write go on.
+      closes.kick(id);
     }
-    // A write that went through stays running until the read after it has landed, as the board's does.
-    await load();
-    if (error !== undefined) return;
-    if (body && 'merged' in body) closing.value[id] = { task, write, state: 'done', message: mergedLine(task, body.merged) };
-    else if (body && 'landed' in body) closing.value[id] = { task, write, state: 'done', message: landedOnStaging(task, body.landed) };
-    else delete closing.value[id];
   }
 
   /** Opens where an item's pull request stands and asks the forge, through Jig: only now, never on a timer. */
@@ -617,7 +662,9 @@
         :housekeeping="housekept[shown.id]"
         :refresh="refreshes[shown.id]"
         :ack="acks[shown.id]"
-        :closing="closing[shown.id]"
+        :item-write="itemWrite[shown.id]"
+        :closes="{ queued: closes.queued.value[shown.id] ?? [], sending: closes.sending.value[shown.id] }"
+        :close-report="closeReports[shown.id]"
         :switching="switches[shown.id]"
         :pr-status="statuses[shown.id]"
         class="min-w-0 flex-1"
@@ -636,10 +683,13 @@
         @dismiss-refresh="delete refreshes[shown.id]"
         @ack-staging="(n, shas) => ackStaging(shown!.id, n, shas)"
         @dismiss-ack="delete acks[shown.id]"
-        @close-task="(task) => writeTask(shown!.id, task, 'close')"
+        @close-task="(task) => closes.close(shown!.id, task)"
+        @close-all="(tasks) => closes.closeAll(shown!.id, tasks)"
+        @take-back-close="(task) => closes.takeBack(shown!.id, task)"
+        @dismiss-closes="delete closeReports[shown.id]"
         @merge-task="(task) => writeTask(shown!.id, task, 'merge')"
         @land-task="(task) => writeTask(shown!.id, task, 'land')"
-        @dismiss-close="delete closing[shown.id]"
+        @dismiss-item-write="delete itemWrite[shown.id]"
         @switch-to-base="(branch, base) => switchToBase(shown!.id, branch, base)"
         @dismiss-switch="delete switches[shown.id]"
         @open-status="(task) => openStatus(shown!.id, task)"

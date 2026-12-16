@@ -20,7 +20,8 @@ import type {
   UpgradePlan,
 } from '@/api';
 import type { FinishedTask } from '@/lib/finished';
-import type { ClosingState, HousekeepingState, RefreshState } from '@/lib/projects';
+import type { CloseQueue, CloseReport } from '@/lib/closes';
+import type { ItemWriteState, HousekeepingState, RefreshState } from '@/lib/projects';
 import type { SwitchState } from '@/lib/switch';
 import { refreshReport } from '@/lib/refresh';
 import type { SpecDocumentRead } from '@/lib/specs';
@@ -1247,15 +1248,8 @@ export const refreshRuns: RefreshState[] = [
   { state: 'refused', message: 'Jig did not finish within two minutes.' },
 ];
 
-/** A write from a card: a close under way and refused, a merge done, a landing refused as not approved. */
-export const closings: ClosingState[] = [
-  { task: 'close-from-attention', write: 'close', state: 'running' },
-  {
-    task: 'close-from-attention',
-    write: 'close',
-    state: 'refused',
-    message: 'Jig did not close close-from-attention: its pull request has not merged (https://github.com/o/r/pull/12 is open).',
-  },
+/** A write from a card: a merge done, a landing refused as not approved. */
+export const itemWrites: ItemWriteState[] = [
   {
     task: 'close-from-attention',
     write: 'merge',
@@ -1268,6 +1262,41 @@ export const closings: ClosingState[] = [
     state: 'refused',
     message: 'Jig did not land close-from-attention: not landed: it waits for review from alice',
     board: true,
+  },
+];
+
+/** Merged tasks to close: the card of four, the queue on it at each moment, and what a run came to. */
+export const closeAllProject: Project = ready('jig-ui', {
+  attention: ['ci-test-stage', 'fix-null-message-bot-settings', 'knowledge-sentry-selfhosted', 'mcp-glitchtip'].map((id) => ({
+    ...mergedAttention,
+    subject: { type: 'task' as const, id },
+    tasks: [id],
+  })),
+  closable: ['ci-test-stage', 'fix-null-message-bot-settings', 'knowledge-sentry-selfhosted', 'mcp-glitchtip'],
+});
+export const closeQueues: CloseQueue[] = [
+  { queued: ['fix-null-message-bot-settings', 'knowledge-sentry-selfhosted'], sending: 'ci-test-stage' },
+  { queued: ['knowledge-sentry-selfhosted'], sending: 'fix-null-message-bot-settings' },
+];
+export const closeReports: CloseReport[] = [
+  { closed: ['ci-test-stage', 'mcp-glitchtip'], refused: [], givenBack: 0 },
+  {
+    closed: ['ci-test-stage'],
+    refused: [
+      {
+        task: 'fix-null-message-bot-settings',
+        message:
+          'Jig did not close fix-null-message-bot-settings: its pull request has not merged (https://github.com/o/r/pull/12 is open).',
+      },
+    ],
+    givenBack: 0,
+  },
+  {
+    closed: ['ci-test-stage'],
+    refused: [
+      { task: 'mcp-glitchtip', message: 'The project changed while you were closing mcp-glitchtip. Try again on it as it is now.' },
+    ],
+    givenBack: 2,
   },
 ];
 
