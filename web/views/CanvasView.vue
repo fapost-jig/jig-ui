@@ -453,13 +453,17 @@
       </div>
     </CanvasSection>
 
-    <CanvasSection title="ProjectList" note="one chosen, a project in each state; type to search; on the first load, two still being read">
+    <CanvasSection
+      title="ProjectList"
+      note="one chosen, a project in each state; type to search; on the first load, two still being read; during Upgrade all, the project it is on spinning"
+    >
       <div class="flex flex-wrap gap-6">
         <ProjectList :projects="projects" chosen="jig-ui" class="w-64" />
         <ProjectList
           :projects="[projects[0]!, { id: 'slow-monorepo', state: 'reading' }, { id: 'billing', state: 'reading' }]"
           class="w-64"
         />
+        <ProjectList :projects="projects" chosen="legacy-shop" :upgrading="['jig-ui']" class="w-64" />
       </div>
     </CanvasSection>
 
@@ -470,14 +474,21 @@
       <SpecList :specs="[...specs, completeSpec]" :chosen="chosenSpec" class="w-60" @choose="(id) => (chosenSpec = id)" />
     </CanvasSection>
 
-    <CanvasSection title="Progress" note="the first read of the projects: 1 of 3 landed">
+    <CanvasSection
+      title="Progress"
+      note="the first read of the projects: 1 of 3 landed; Upgrade all under way, in place of the line asking for an upgrade in each project"
+    >
       <div class="flex max-w-md flex-col gap-1">
         <p class="text-muted-foreground">Reading projects: 1 of 3</p>
         <Progress :model-value="33" aria-label="Projects read" />
       </div>
+      <div class="flex max-w-md flex-col gap-1">
+        <p class="text-muted-foreground">Upgrade all: upgrading jig-ui, 2 of 11</p>
+        <Progress :model-value="9" aria-label="Projects upgraded" />
+      </div>
     </CanvasSection>
 
-    <CanvasSection title="ProjectMark" note="things that need you; not readable; nothing; being read">
+    <CanvasSection title="ProjectMark" note="things that need you; not readable; nothing; being read; being upgraded">
       <div class="flex gap-4">
         <ProjectMark
           v-for="p in [
@@ -489,6 +500,7 @@
           :key="p.id"
           :project="p"
         />
+        <ProjectMark :project="projects[0]!" upgrading />
       </div>
     </CanvasSection>
 
@@ -498,9 +510,14 @@
 
     <CanvasSection
       title="ProjectCard"
-      note="ready with attention and stale housekeeping; nothing needs you; its Jig older than the machine's, Upgrade… offered; its Jig below the minimum; each state it cannot be read in; Housekeeping under way, its report, its refusal; a merged task to close; four of them with Close all merged, its closes queued and one under way, and what a run came to as its toast — all closed, one refused, one refused by Jig for the whole project with the rest given back; a merge done, a landing refused as not approved (to the Board); pull requests in words with who merges each — the person, the agent's ship, the last housekeeping run's —, Merge… and Status… on them, a status open; a clone behind origin, one last fetched days ago, Refresh under way, the base brought up, changes in the way, a refusal; on the staging flow, the bell lit with your work there (press it), and dark with none; the bell swinging while its list is closed (not with reduced motion); Mark as known refused, each a toast that stays until closed: the list changed since the read, Jig's reasons, Jig failing without words, Jig not answering in time, an answer Jig UI does not read, the project not readable"
+      note="ready with attention and stale housekeeping; nothing needs you; its Jig older than the machine's, Upgrade… offered, and held while Upgrade all runs, saying so; its Jig below the minimum; each state it cannot be read in; Housekeeping under way, its report, its refusal; a merged task to close; four of them with Close all merged, its closes queued and one under way, and what a run came to as its toast — all closed, one refused, one refused by Jig for the whole project with the rest given back; a merge done, a landing refused as not approved (to the Board); pull requests in words with who merges each — the person, the agent's ship, the last housekeeping run's —, Merge… and Status… on them, a status open; a clone behind origin, one last fetched days ago, Refresh under way, the base brought up, changes in the way, a refusal; on the staging flow, the bell lit with your work there (press it), and dark with none; the bell swinging while its list is closed (not with reduced motion); Mark as known refused, each a toast that stays until closed: the list changed since the read, Jig's reasons, Jig failing without words, Jig not answering in time, an answer Jig UI does not read, the project not readable"
     >
       <ProjectCard v-for="project in projects" :key="project.id" :project="project" />
+      <ProjectCard
+        :project="projects.find((p) => p.id === 'legacy-shop')!"
+        held
+        held-by="Upgrade all is under way, now on jig-ui: the upgrade waits for it to end."
+      />
       <ProjectCard v-for="(run, i) in housekeepingRuns" :key="`housekeeping-${i}`" :project="projects[1]!" :housekeeping="run" />
       <ProjectCard :project="closingProject" />
       <ProjectCard v-for="(run, i) in itemWrites" :key="`item-write-${i}`" :project="closingProject" :item-write="run" />

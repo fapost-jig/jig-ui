@@ -8,6 +8,9 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
 
 ## Unreleased
 
+- While **Upgrade all** runs, the line above the projects shows which project it is on and how many of how many, with a bar,
+  in place of *run jig upgrade in each*; the project being upgraded spins in the list; and a card whose **Upgrade…** is held
+  meanwhile says which run it waits for instead of the button simply being gone. ([Upgrade all](/projects#upgrade-all))
 - **Close all merged** on a project's card closes every merged task its items offer, after one question, and **Close task** on one item no
   longer makes the others wait: each press queues its task (**Close queued**, with **Take back**), and Jig UI closes them one at a time.
   One toast says what came of the run; a task Jig refuses is named and the rest go on, while a refusal that holds for the whole

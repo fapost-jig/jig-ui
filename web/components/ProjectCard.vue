@@ -29,6 +29,8 @@
     plan?: PlanState;
     /** A self-update or Upgrade all is under way: no upgrade starts from the card meanwhile. */
     held?: boolean;
+    /** Why `held` takes Upgrade… or Check merge off this card, said in their place (`heldLine`). */
+    heldBy?: string;
     /** The newest Jig release a connected project names: a project older than it has an upgrade to make too. */
     release?: string | null;
     /** Its Read again is under way. */
@@ -310,6 +312,7 @@
         ><Loader2 v-if="checking" class="animate-spin" />{{ checking ? 'Checking…' : 'Check merge' }}</Button
       >
     </div>
+    <p v-if="heldBy && !upgradable" class="text-[13px] text-muted-foreground" role="status">{{ heldBy }}</p>
     <UpgradePanel
       v-if="project.upgrade || plan"
       :project="project.id"

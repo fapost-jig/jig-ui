@@ -65,6 +65,58 @@ export function upgradeAllPlan(
 export const machineBusy = (machine: Machine | undefined): boolean =>
   machine === undefined || machine.landingAll || machine.selfUpdate?.state === 'running' || machine.upgradeAll?.state === 'running';
 
+/**
+ * Why a card that has an upgrade to make, or one waiting for its pull request, offers neither **Upgrade…** nor **Check
+ * merge** just now: a run of the machine holds every card's upgrade (`machineBusy`), and a button that is simply gone
+ * reads as a fault. None while the machine is not read yet — a moment of the first load — or the project has nothing to
+ * upgrade, or its own upgrade runs and says so itself.
+ */
+export function heldLine(machine: Machine | undefined, project: Project, release: string | null = null): string | undefined {
+  if (machine === undefined || !machineBusy(machine) || project.state !== 'ready' || project.upgrade) return undefined;
+  if (!needsUpgrade(project, release) && mergeWaitOf(project) === undefined) return undefined;
+  const run = machine.upgradeAll;
+  if (run?.state === 'running') {
+    if (run.current === project.id) return 'Upgrade all is upgrading this project now.';
+    return run.current === null
+      ? 'Upgrade all is under way: the upgrade waits for it to end.'
+      : `Upgrade all is under way, now on ${run.current}: the upgrade waits for it to end.`;
+  }
+  if (machine.selfUpdate?.state === 'running') return "This machine's Jig is being updated: the upgrade waits for it to end.";
+  return 'Check all merges is under way: the upgrade waits for it to end.';
+}
+
+/**
+ * How far Upgrade all has got while it runs: the project it is on (`null` while this machine's Jig is updated or the
+ * projects are read), how many it has upgraded, and of how many. The run knows only what it has done, so the rest are the
+ * projects the page reads as still having an upgrade to make — the one under way among them —, which is what it goes on to.
+ */
+export function upgradeAllProgress(
+  machine: Machine | undefined,
+  projects: Project[],
+):
+  | {
+      current: string | null;
+      done: number;
+      of: number;
+    }
+  | undefined {
+  const all = machine?.upgradeAll;
+  if (all?.state !== 'running') return undefined;
+  const left = projects.filter((p) => !all.upgraded.includes(p.id) && (p.id === all.current || needsUpgrade(p, machine?.release ?? null)));
+  const done = all.upgraded.length;
+  return { current: all.current, done, of: Math.max(done + left.length, done + (all.current === null ? 0 : 1)) };
+}
+
+/**
+ * The projects whose upgrade runs now, for the list beside the card: each one's own run, and the one Upgrade all is on,
+ * which may not show its run yet.
+ */
+export function upgradingNow(machine: Machine | undefined, projects: Project[]): string[] {
+  const ids = projects.filter((p) => p.upgrade?.state === 'running').map((p) => p.id);
+  const current = machine?.upgradeAll?.state === 'running' ? machine.upgradeAll.current : null;
+  return current !== null && !ids.includes(current) ? [...ids, current] : ids;
+}
+
 /** What the page says of Upgrade all and of a self-update: under way, or what it came to; none when nothing ran. */
 export function machineLine(
   machine: Machine | undefined,
@@ -91,7 +143,9 @@ export function machineLine(
       return { text, tone: 'quiet', reasons: [], ended: false };
     }
     const after = all.upgraded.length ? ` (done: ${listed(all.upgraded)})` : '';
-    return { text: `Upgrade all: upgrading ${all.current}…${after}`, tone: 'quiet', reasons: [], ended: false };
+    const step = upgradeAllProgress(machine, projects);
+    const of = step ? `, ${step.done + 1} of ${step.of}` : '';
+    return { text: `Upgrade all: upgrading ${all.current}${of}…${after}`, tone: 'quiet', reasons: [], ended: false };
   }
   if (all?.state === 'done') {
     if (all.failed)
