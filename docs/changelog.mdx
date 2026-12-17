@@ -8,6 +8,8 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-16
+
 - The Team server page is taken out of the docs until the team board it belongs to is finished: today the server only signs
   people in and lists their projects. `jig-ui team-server` still runs as 0.8.0 described it.
 - With Jig 1.1.0 or later, Jig UI keeps the pull request facts current while the page is open: every few minutes it asks the forge
@@ -22,6 +24,12 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
   One toast says what came of the run; a task Jig refuses is named and the rest go on, while a refusal that holds for the whole
   project stops the run and gives the rest back to be closed again. **Merge…** and **Land on staging** wait while closes run.
   ([Closing a task](/projects#closing-a-task))
+- With Jig 1.1.0 or later, when a project's main checkout is left on a finished task's branch, its card offers a **Switch to**
+  button naming the main branch where Jig offers the switch, in place of the command as advice: it runs `jig checkout base` for
+  that branch. Where something stops the switch, the card says what: changes not committed, a verification running, another Jig
+  run using the checkout, the main branch checked out in another worktree, or no main branch here. A toast says where the
+  checkout is now, or why Jig did not switch.
+  ([A checkout left on a finished task's branch](/projects#a-checkout-left-on-a-finished-tasks-branch))
 - The lit bell beside a project's name swings now and then while its list is closed, so that work of yours on staging is hard to
   miss without a constant motion; it stays still where your system asks for reduced motion. ([Your work on staging](/projects#your-work-on-staging))
 - **Mark as known** gives each of its two Jig runs two minutes instead of 30 s, and says why it did not mark: Jig did not answer in time (the bell
@@ -37,10 +45,11 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
   gate are no longer counted or shown; the task's page says the agent approves the design itself, and offers a sentence asking your
   agent to stop the run and hand the task over to you.
 - Jig UI now needs Jig 0.48.0 or later in each project; a project on an older Jig is not read and asks for `jig upgrade` in it. The
-  per-feature version notes are gone from the page and the docs. ([Requirements](/requirements))
+  notes of features that needed an older Jig than that are gone from the page and the docs. ([Requirements](/requirements))
 - On **Specs**, a copy icon beside the chosen spec's title copies its id. ([Specs](/projects#specs))
 - While this machine's Jig updates itself before an upgrade, the upgrade's dialog stays open — Esc, a click beside it
   and its close button no longer hide a run that goes on — and shows the upgrade's plan once the update is done.
+- The project switcher's list scrolls when it has more projects than fit, in place of cutting off the ones below.
 
 ## 0.8.1 — 2026-11-26
 
