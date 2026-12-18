@@ -18,6 +18,7 @@ import {
   upgradeMark,
   upgradeOf,
   upgradeResult,
+  upgradeStep,
   upgradingNow,
   type UpgradeRun,
 } from './upgrade';
@@ -223,12 +224,19 @@ describe('machineLine', () => {
   it('follows Upgrade all through the self-update and each project', () => {
     const updating = m({
       selfUpdate: { state: 'running', since: at },
-      upgradeAll: { state: 'running', since: at, current: null, upgraded: [] },
+      upgradeAll: { state: 'running', since: at, current: [], waiting: [], upgraded: [] },
     });
     expect(machineLine(updating)?.text).toBe('Upgrade all: updating Jig on this machine…');
     expect(machineBusy(updating)).toBe(true);
-    const second = m({ upgradeAll: { state: 'running', since: at, current: 'b', upgraded: ['a'] } });
-    expect(machineLine(second)).toEqual({ text: 'Upgrade all: upgrading b, 2 of 2… (done: a)', tone: 'quiet', reasons: [], ended: false });
+    const second = m({ upgradeAll: { state: 'running', since: at, current: ['b', 'c'], waiting: ['d', 'e'], upgraded: ['a'] } });
+    expect(machineLine(second)).toEqual({
+      text: 'Upgrade all: upgrading b, c; 2 waiting; 1 done…',
+      tone: 'quiet',
+      reasons: [],
+      ended: false,
+    });
+    const reading = m({ upgradeAll: { state: 'running', since: at, current: [], waiting: [], upgraded: [] } });
+    expect(machineLine(reading)?.text).toBe('Upgrade all: reading the projects…');
   });
 
   it('says what Upgrade all came to, and why it stopped', () => {
@@ -242,6 +250,25 @@ describe('machineLine', () => {
       reasons: ['cannot reach the remote'],
       ended: true,
     });
+  });
+
+  it('says how many projects wait for the person when it ends, and points at the marks', () => {
+    const done = m({ upgradeAll: { state: 'done', at, upgraded: ['a', 'b', 'c'], skipped: [], failed: null } });
+    const stopped = (id: string): Project => ({ ...ready(id), upgrade: { state: 'refused', at, code: 'failed', reasons: [] } });
+    expect(machineLine(done, [stopped('a'), stopped('b'), ready('c')])?.text).toBe(
+      'Upgrade all ran the upgrade in a, b, c; 2 wait for you: see the marks in the list. Each card says what its upgrade came to.',
+    );
+    expect(machineLine(done, [stopped('a'), ready('b')])?.text).toContain('1 waits for you: see the marks in the list');
+    expect(machineLine(done, [ready('a')])?.text).not.toContain('for you');
+  });
+
+  it('counts only the projects that wait for the person for another reason than a pull request', () => {
+    const done = m({ upgradeAll: { state: 'done', at, upgraded: ['w', 'x'], skipped: [], failed: null } });
+    const stopped: Project = { ...ready('x'), upgrade: { state: 'refused', at, code: 'failed', reasons: [] } };
+    const waiting: Project = { ...ready('w'), mergeWait: { state: 'open', to: '0.35.0', url: null } };
+    expect(machineLine(done, [waiting, stopped])?.text).toBe(
+      'Upgrade all ran the upgrade in w, x; w waits for a pull request: Check merge once merged; 1 waits for you: see the marks in the list. Each card says what its upgrade came to.',
+    );
   });
 
   it('shows a self-update started from a card, over what an earlier Upgrade all came to', () => {
@@ -404,16 +431,20 @@ describe('jigReadKey', () => {
 describe('heldLine', () => {
   const at = '2026-12-16T13:14:39Z';
   const m = (machine: Partial<Machine>): Machine => ({ release: null, selfUpdate: null, upgradeAll: null, landingAll: false, ...machine });
-  const all = (current: string | null) => m({ upgradeAll: { state: 'running', since: at, current, upgraded: [] } });
+  const all = (current: string[], waiting: string[] = []) =>
+    m({ upgradeAll: { state: 'running', since: at, current, waiting, upgraded: [] } });
   const waiting: Project = {
     ...(ready('w') as Extract<Project, { state: 'ready' }>),
     mergeWait: { state: 'open', to: '0.35.0', url: 'https://x/pull/1' },
   };
 
   it('says which run holds the upgrade of a project that has one to make', () => {
-    expect(heldLine(all('jig-ui'), behind)).toBe('Upgrade all is under way, now on jig-ui: the upgrade waits for it to end.');
-    expect(heldLine(all(null), behind)).toBe('Upgrade all is under way: the upgrade waits for it to end.');
-    expect(heldLine(all('behind'), behind)).toBe('Upgrade all is upgrading this project now.');
+    expect(heldLine(all(['jig-ui', 'api']), behind)).toBe('Upgrade all is under way, now on jig-ui, api: the upgrade waits for it to end.');
+    expect(heldLine(all([]), behind)).toBe('Upgrade all is under way: the upgrade waits for it to end.');
+    expect(heldLine(all(['jig-ui', 'behind']), behind)).toBe('Upgrade all is upgrading this project now.');
+    expect(heldLine(all(['jig-ui'], ['behind']), behind)).toBe(
+      'This project waits its turn in Upgrade all: its upgrade starts when a place is free.',
+    );
     expect(heldLine(m({ selfUpdate: { state: 'running', since: at } }), behind)).toBe(
       "This machine's Jig is being updated: the upgrade waits for it to end.",
     );
@@ -421,20 +452,20 @@ describe('heldLine', () => {
   });
 
   it('a release out counts as an upgrade to make', () => {
-    expect(heldLine(all('a'), behind, null)).toBeDefined();
-    expect(heldLine(all('a'), { ...(ready('r') as Extract<Project, { state: 'ready' }>), jigVersion: '0.34.0' }, '0.35.0')).toBeDefined();
+    expect(heldLine(all(['a']), behind, null)).toBeDefined();
+    expect(heldLine(all(['a']), { ...(ready('r') as Extract<Project, { state: 'ready' }>), jigVersion: '0.34.0' }, '0.35.0')).toBeDefined();
   });
 
   it('says nothing while nothing holds it, the machine is not read, or there is nothing to upgrade', () => {
     expect(heldLine(m({}), behind)).toBeUndefined();
     expect(heldLine(undefined, behind)).toBeUndefined();
-    expect(heldLine(all('a'), ready('fresh'))).toBeUndefined();
-    expect(heldLine(all('a'), old)).toBeUndefined();
+    expect(heldLine(all(['a']), ready('fresh'))).toBeUndefined();
+    expect(heldLine(all(['a']), old)).toBeUndefined();
   });
 
   it('says nothing of a project whose own upgrade is there to say it', () => {
     const upgrading = { ...behind, upgrade: { state: 'running', since: at } } as Project;
-    expect(heldLine(all('behind'), upgrading)).toBeUndefined();
+    expect(heldLine(all(['behind']), upgrading)).toBeUndefined();
   });
 });
 
@@ -444,16 +475,29 @@ describe('upgradeAllProgress and upgradingNow', () => {
   const up = (id: string) => ready(id, [item('upgrade-available', { from: '0.34.0', to: '0.35.0' })]);
   const fresh = ready('fresh');
 
-  it('counts what was upgraded and what still has an upgrade to make, the one under way among them', () => {
-    const run = m({ upgradeAll: { state: 'running', since: at, current: 'b', upgraded: ['a'] } });
+  const run = (current: string[], waiting: string[], upgraded: string[]) =>
+    m({ upgradeAll: { state: 'running', since: at, current, waiting, upgraded } });
+
+  it('counts what was upgraded and what still has an upgrade to make, those under way among them', () => {
     // `a` is upgraded but not read again yet: it still shows its upgrade, and is counted once.
-    expect(upgradeAllProgress(run, [up('a'), up('b'), up('c'), fresh])).toEqual({ current: 'b', done: 1, of: 3 });
-    expect(machineLine(run, [up('a'), up('b'), up('c'), fresh])?.text).toBe('Upgrade all: upgrading b, 2 of 3… (done: a)');
+    const two = run(['b', 'c'], ['d'], ['a']);
+    expect(upgradeAllProgress(two, [up('a'), up('b'), up('c'), up('d'), fresh])).toEqual({
+      current: ['b', 'c'],
+      waiting: 1,
+      done: 1,
+      of: 4,
+      text: 'Upgrade all: upgrading b, c; 1 waiting; 1 done',
+    });
+    expect(machineLine(two, [up('a'), up('b'), up('c'), up('d'), fresh])?.text).toBe('Upgrade all: upgrading b, c; 1 waiting; 1 done…');
   });
 
-  it('counts the project under way even when its read no longer shows the upgrade', () => {
-    const run = m({ upgradeAll: { state: 'running', since: at, current: 'b', upgraded: [] } });
-    expect(upgradeAllProgress(run, [ready('b'), up('c')])).toEqual({ current: 'b', done: 0, of: 2 });
+  it('counts the projects under way even when their reads no longer show the upgrade', () => {
+    expect(upgradeAllProgress(run(['b'], [], []), [ready('b'), up('c')])).toMatchObject({ done: 0, of: 2 });
+    expect(upgradeAllProgress(run(['b', 'c'], ['d'], []), [ready('b')])).toMatchObject({ done: 0, of: 3 });
+  });
+
+  it('says it gets ready while nothing is under way', () => {
+    expect(upgradeAllProgress(run([], [], []), [up('a')])).toMatchObject({ current: [], text: 'Upgrade all: getting ready…' });
   });
 
   it('has none when Upgrade all does not run', () => {
@@ -462,14 +506,100 @@ describe('upgradeAllProgress and upgradingNow', () => {
     expect(upgradeAllProgress(m({ upgradeAll: { state: 'done', at, upgraded: ['a'], skipped: [], failed: null } }), [])).toBeUndefined();
   });
 
-  it("marks each project's own run and the one Upgrade all is on, once", () => {
+  it("marks each project's own run and every one Upgrade all is on, once", () => {
     const running = { ...up('a'), upgrade: { state: 'running', since: at, to: '0.35.0' } } as Project;
-    expect(upgradingNow(m({ upgradeAll: { state: 'running', since: at, current: 'b', upgraded: [] } }), [running, up('b')])).toEqual([
-      'a',
-      'b',
-    ]);
-    expect(upgradingNow(m({ upgradeAll: { state: 'running', since: at, current: 'a', upgraded: [] } }), [running])).toEqual(['a']);
-    expect(upgradingNow(m({ upgradeAll: { state: 'running', since: at, current: null, upgraded: [] } }), [up('b')])).toEqual([]);
+    expect(upgradingNow(run(['b', 'a'], [], []), [running, up('b')])).toEqual(['a', 'b']);
+    expect(upgradingNow(run(['a'], [], []), [running])).toEqual(['a']);
+    expect(upgradingNow(run([], [], []), [up('b')])).toEqual([]);
     expect(upgradingNow(undefined, [up('b')])).toEqual([]);
+  });
+});
+
+describe('upgradeStep', () => {
+  const at = '2026-12-18T10:00:00Z';
+  const m = (machine: Partial<Machine>): Machine => ({ release: null, selfUpdate: null, upgradeAll: null, landingAll: false, ...machine });
+  const all = (current: string[], waiting: string[]) => m({ upgradeAll: { state: 'running', since: at, current, waiting, upgraded: [] } });
+  const p = (more: Partial<Extract<Project, { state: 'ready' }>> = {}): Project => ({
+    ...(ready('p') as Extract<Project, { state: 'ready' }>),
+    ...more,
+  });
+  const merged = (gitMore = {}) => done('upgraded', { git: { ...git, merged: true, ...gitMore } });
+
+  it('says it is upgrading for a run of its own and for one Upgrade all is on', () => {
+    const own = p({ upgrade: { state: 'running', since: at, to: '0.35.0' } });
+    expect(upgradeStep(own, m({}))).toEqual({
+      kind: 'upgrading',
+      word: 'upgrading',
+      text: 'Upgrade: Jig is upgrading this project now.',
+      waits: false,
+      tone: 'quiet',
+    });
+    expect(upgradeStep(p(), all(['p', 'q'], []))?.kind).toBe('upgrading');
+    const landing = p({ upgrade: { state: 'running', since: at, to: '0.35.0', landing: true } });
+    expect(upgradeStep(landing, m({}))).toMatchObject({
+      kind: 'upgrading',
+      text: 'Upgrade: Jig is checking the merge of its pull request.',
+    });
+  });
+
+  it('says it is queued while Upgrade all keeps a place for it', () => {
+    expect(upgradeStep(p(), all(['q'], ['p']))).toEqual({
+      kind: 'queued',
+      word: 'queued',
+      text: 'Upgrade: waits its turn in Upgrade all.',
+      waits: false,
+      tone: 'quiet',
+    });
+    expect(upgradeStep(p(), all(['q'], ['r']))).toBeUndefined();
+  });
+
+  it('waits for the person while its pull request is open or merged and not here yet', () => {
+    const open = p({ mergeWait: { state: 'open', to: '0.35.0', url: 'https://x/pull/1' } });
+    expect(upgradeStep(open, m({}))).toMatchObject({ kind: 'pr', word: 'PR', waits: true, tone: 'attention' });
+    const gone = p({ mergeWait: { state: 'merged', to: '0.35.0', url: 'https://x/pull/1' } });
+    expect(upgradeStep(gone, m({}))).toMatchObject({ kind: 'merged', word: 'merged', waits: true, tone: 'attention' });
+  });
+
+  it('takes a run before a place in the queue, and a queue before a pull request, and a pull request before a result', () => {
+    const waiting = p({ mergeWait: { state: 'open', to: '0.35.0', url: null }, upgrade: done('upgraded', { git }) });
+    expect(upgradeStep(waiting, all(['p'], []))?.kind).toBe('upgrading');
+    expect(upgradeStep(waiting, all([], ['p']))?.kind).toBe('queued');
+    expect(upgradeStep(waiting, m({}))?.kind).toBe('pr');
+    // Check merge answers not-merged while the pull request is open: still the pull request, not a stop.
+    const notMerged = p({
+      mergeWait: { state: 'open', to: '0.35.0', url: null },
+      upgrade: { state: 'refused', at, code: 'not-merged', reasons: [] },
+    });
+    expect(upgradeStep(notMerged, m({}))?.kind).toBe('pr');
+  });
+
+  it("reads a result by the card's own tone and words", () => {
+    const good = p({ upgrade: merged() });
+    expect(upgradeStep(good, m({}))).toEqual({
+      kind: 'done',
+      word: '✓',
+      text: `Upgrade: ${upgradeResult(good.upgrade as Exclude<UpgradeRun, { state: 'running' }>).text}`,
+      waits: false,
+      tone: 'good',
+    });
+    const steps = p({ upgrade: done('upgraded', { git: { ...git, merged: true }, manualSteps: ['run npm install'] }) });
+    expect(upgradeStep(steps, m({}))).toMatchObject({ kind: 'needs-you', word: 'needs you', waits: true, tone: 'attention' });
+    const staged = p({ upgrade: done('staged', { git: { ...git, branch: 'jig/upgrade-0.35.0' } }) });
+    expect(upgradeStep(staged, m({}))?.text).toBe(upgradeResult(staged.upgrade as Exclude<UpgradeRun, { state: 'running' }>).text);
+    const blocked = p({ upgrade: { state: 'refused', at, code: 'upgrade-blocked', reasons: ['dirty tree'] } });
+    expect(upgradeStep(blocked, m({}))).toMatchObject({ kind: 'needs-you', waits: true });
+    const incomplete = p({ upgrade: done('incomplete') });
+    expect(upgradeStep(incomplete, m({}))).toMatchObject({ kind: 'failed', word: 'failed', waits: true, tone: 'attention' });
+    const failed = p({ upgrade: { state: 'refused', at, code: 'failed', reasons: [] } });
+    const text = upgradeStep(failed, m({}))?.text;
+    expect(text).toBe(upgradeResult(failed.upgrade as Exclude<UpgradeRun, { state: 'running' }>).text);
+    expect(text).not.toMatch(/stopped/);
+  });
+
+  it('has none when nothing runs and nothing waits, for a result that needs nothing, and for a project not read', () => {
+    expect(upgradeStep(p(), m({}))).toBeUndefined();
+    expect(upgradeStep(p(), undefined)).toBeUndefined();
+    expect(upgradeStep(p({ upgrade: done('nothing-to-do') }), m({}))).toBeUndefined();
+    expect(upgradeStep({ id: 'slow', state: 'reading' }, all(['slow'], ['slow']))).toBeUndefined();
   });
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, onMounted, onUnmounted, ref } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
-  import { call, client, failure, type MachineJig as Jig, type Newer, onChange, type Project } from './api';
+  import { call, client, failure, type Machine, type MachineJig as Jig, type Newer, onChange, type Project } from './api';
   import MachineJig from './components/MachineJig.vue';
   import { jigReadKey } from './lib/upgrade';
   import ProjectSwitcher from './components/ProjectSwitcher.vue';
@@ -27,6 +27,8 @@
   const updateReport = reporter('self-update');
   onUnmounted(updateReport.clear);
   const projects = ref<Project[]>([]);
+  /** What Upgrade all and a self-update are doing, for each project's mark in the dropdown. */
+  const machine = ref<Machine>();
   /** The project whose board or task is open; the workspace and the canvas have none. */
   const current = computed(() => (typeof route.params.id === 'string' ? route.params.id : undefined));
 
@@ -35,9 +37,10 @@
   // disconnected: whether one can run the update.
   const loadProjects = lastWins(
     async () => await (await call(() => client.api.workspace.$get()))?.json(),
-    ({ projects: read, machine }) => {
+    ({ projects: read, machine: machineRead }) => {
       projects.value = byName(read);
-      const key = jigReadKey(read, machine);
+      machine.value = machineRead;
+      const key = jigReadKey(read, machineRead);
       if (key === jigFor) return;
       jigFor = key;
       void loadJig();
@@ -102,6 +105,7 @@
     <template v-else>
       <ProjectSwitcher
         :projects="projects"
+        :machine="machine"
         :current="current"
         :version="version"
         class="shrink-0"

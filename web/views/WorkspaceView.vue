@@ -61,7 +61,6 @@
     upgradeAllProgress,
     upgradeLine,
     upgradeOf,
-    upgradingNow,
   } from '@/lib/upgrade';
 
   const route = useRoute();
@@ -118,8 +117,6 @@
   const upgrades = computed(() => projects.value && upgradeLine(read.value));
   /** Upgrade all's progress while it runs: it takes the place of the line asking for an upgrade in each project. */
   const allProgress = computed(() => upgradeAllProgress(machine.value, read.value));
-  /** The projects whose upgrade runs now, marked in the list. */
-  const upgrading = computed(() => upgradingNow(machine.value, read.value));
   /** Upgrade all's confirmation is open. */
   const confirmingAll = ref(false);
   const release = computed(() => machine.value?.release ?? null);
@@ -635,11 +632,7 @@
     </div>
     <div v-if="allProgress" class="flex flex-col gap-1" role="status">
       <p class="text-muted-foreground">
-        {{
-          allProgress.current === null
-            ? 'Upgrade all: getting ready…'
-            : `Upgrade all: upgrading ${allProgress.current}, ${allProgress.done + 1} of ${allProgress.of}`
-        }}
+        {{ allProgress.text }}
       </p>
       <Progress :model-value="(allProgress.done / Math.max(allProgress.of, 1)) * 100" aria-label="Projects upgraded" />
     </div>
@@ -665,7 +658,7 @@
     </div>
     <!-- One column on a narrow screen: the list above the card. -->
     <div v-if="projects?.length" class="flex flex-col gap-4 md:flex-row md:items-start">
-      <ProjectList :projects="projects" :chosen="shown?.id" :upgrading="upgrading" class="md:w-64 md:shrink-0" />
+      <ProjectList :projects="projects" :chosen="shown?.id" :machine="machine" class="md:w-64 md:shrink-0" />
       <ReadingLine v-if="shown?.state === 'reading'" class="min-w-0 flex-1">Reading {{ shown.id }}…</ReadingLine>
       <ProjectCard
         v-else-if="shown"

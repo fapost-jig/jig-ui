@@ -1848,7 +1848,7 @@ describe('/api/self-update and /api/upgrade-all', () => {
       release: '0.38.0',
       landingAll: false,
       selfUpdate: { state: 'failed' as const, at: 'x', reasons: ['no remote'] },
-      upgradeAll: { state: 'running' as const, since: 'y', current: 'a', upgraded: ['b'] },
+      upgradeAll: { state: 'running' as const, since: 'y', current: ['a'], waiting: ['c'], upgraded: ['b'] },
     };
     const res = await call(appOf({ machine: () => machine }), 'GET', '/api/workspace');
     expect(res.status).toBe(200);

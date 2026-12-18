@@ -9,7 +9,7 @@
   // side. A component added to components/ or components/ui/ gets a section here.
   import { Copy } from '@lucide/vue';
   import { onUnmounted, ref } from 'vue';
-  import type { ArtifactKind, DocumentText, SourceDiff, TaskArtifact } from '@/api';
+  import type { ArtifactKind, DocumentText, Machine, Project, SourceDiff, TaskArtifact } from '@/api';
   import { type DocumentRead, type OpenDocument } from '@/lib/documents';
   import AgentPrompts from '@/components/AgentPrompts.vue';
   import AttentionItem from '@/components/AttentionItem.vue';
@@ -173,6 +173,63 @@
   ];
 
   const sample = (id: string) => tasks.find((t) => t.id === id)!;
+
+  /** What Upgrade all is doing in the ProjectMark samples: two projects under way, one waiting its turn. */
+  const upgradingAll: Machine = {
+    release: null,
+    selfUpdate: null,
+    landingAll: false,
+    upgradeAll: {
+      state: 'running',
+      since: new Date(Date.now() - 120_000).toISOString(),
+      current: ['jig-ui', 'parcel-desk'],
+      waiting: ['legacy-shop'],
+      upgraded: [],
+    },
+  };
+
+  /** The steps of an upgrade the mark shows, each on a project that has it: the run of Upgrade all, a pull request, a result. */
+  const readyProject = projects.find(
+    (
+      q,
+    ): q is Extract<
+      Project,
+      {
+        state: 'ready';
+      }
+    > => q.state === 'ready',
+  )!;
+
+  const marked = (
+    id: string,
+    more: Partial<
+      Extract<
+        Project,
+        {
+          state: 'ready';
+        }
+      >
+    >,
+  ): Project => ({
+    ...readyProject,
+    id,
+    attention: [],
+    ...more,
+  });
+
+  const upgradeMarks: {
+    project: Project;
+    machine?: Machine;
+  }[] = [
+    { project: marked('jig-ui', {}), machine: upgradingAll },
+    { project: marked('legacy-shop', {}), machine: upgradingAll },
+    { project: marked('open-pr', { mergeWait: { state: 'open', to: '0.35.0', url: null } }) },
+    { project: marked('merged-pr', { mergeWait: { state: 'merged', to: '0.35.0', url: null } }) },
+    { project: marked('done-ok', { upgrade: runs[1] }) },
+    { project: marked('steps-left', { upgrade: runs[2] }) },
+    { project: marked('refused', { upgrade: runs[5] }) },
+    { project: marked('failed', { upgrade: runs[6] }) },
+  ];
 
   /** The board columns of the samples' live tasks, as the Specs view's cards say them. */
   const specColumns = new Map([
@@ -483,13 +540,16 @@
         <Progress :model-value="33" aria-label="Projects read" />
       </div>
       <div class="flex max-w-md flex-col gap-1">
-        <p class="text-muted-foreground">Upgrade all: upgrading jig-ui, 2 of 11</p>
+        <p class="text-muted-foreground">Upgrade all: upgrading jig-ui, kernel, lure; 7 waiting; 1 done</p>
         <Progress :model-value="9" aria-label="Projects upgraded" />
       </div>
     </CanvasSection>
 
-    <CanvasSection title="ProjectMark" note="things that need you; not readable; nothing; being read; being upgraded">
-      <div class="flex gap-4">
+    <CanvasSection
+      title="ProjectMark"
+      note="things that need you; not readable; nothing; being read; the upgrade's step: upgrading and queued by Upgrade all, its pull request open, merged, done, steps by hand, refused, failed"
+    >
+      <div class="flex flex-wrap gap-4">
         <ProjectMark
           v-for="p in [
             projects[0]!,
@@ -500,7 +560,7 @@
           :key="p.id"
           :project="p"
         />
-        <ProjectMark :project="projects[0]!" upgrading />
+        <ProjectMark v-for="m in upgradeMarks" :key="m.project.id" :project="m.project" :machine="m.machine" />
       </div>
     </CanvasSection>
 

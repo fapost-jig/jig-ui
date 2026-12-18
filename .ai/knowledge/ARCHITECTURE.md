@@ -196,9 +196,10 @@ knowledge's revision, committed by Jig on `knowledge/decisions` and checked agai
 just before it (adr-20261106-knowledge-decisions-from-the-page). Upgrading a project's Jig is the one write that
   outlives its request: after a dry run, `jig upgrade` runs in the server's background, its state in
   the adapter's memory and on the workspace read, and no other Jig runs in the project meanwhile
-  (adr-20261027-upgrading-a-project-runs-in-the-background). Upgrade all runs those upgrades one at
-  a time, after `jig self-update` when a release is out; a self-update only after the person confirms
-  it (adr-20261029-upgrade-all-and-self-update-from-the-page).
+  (adr-20261027-upgrading-a-project-runs-in-the-background). Upgrade all runs those upgrades up to 3
+  at a time, after `jig self-update` when a release is out; a self-update only after the person confirms
+  it (adr-20261029-upgrade-all-and-self-update-from-the-page,
+  adr-20261218-upgrade-all-runs-projects-side-by-side-with-each-step-by-its-name).
 - **Install flow.** `install.sh`, fetched by one line from the latest GitHub Release, uses a
   Node.js 24 or later already on PATH; otherwise it puts the official Node.js 24 from nodejs.org,
   its SHA-256 sum checked and the binary run once, in Jig UI's own data folder. Then it writes a

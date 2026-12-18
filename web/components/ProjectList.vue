@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue';
+  import type { Machine } from '@/api';
   import { Input } from '@/components/ui/input';
   import { type Listed, matching } from '@/lib/projects';
   import GroupPanel from './GroupPanel.vue';
@@ -7,12 +8,12 @@
 
   /**
    * The workspace's projects on a panel of their own, read or still being read, each a link that shows its card beside the
-   * list; `chosen` is the one shown, a white card on the panel's tint; `upgrading`, the projects whose upgrade runs now.
+   * list; `chosen` is the one shown, a white card on the panel's tint; `machine`, what Upgrade all is doing, for each mark.
    */
   const props = defineProps<{
     projects: Listed[];
     chosen?: string;
-    upgrading?: string[];
+    machine?: Machine;
   }>();
 
   const query = ref('');
@@ -37,7 +38,7 @@
             :aria-current="project.id === chosen ? 'page' : undefined"
           >
             <span class="min-w-0 flex-1 truncate">{{ project.id }}</span>
-            <ProjectMark :project="project" :upgrading="upgrading?.includes(project.id)" />
+            <ProjectMark :project="project" :machine="machine" />
           </RouterLink>
         </li>
       </ul>

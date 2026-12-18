@@ -163,11 +163,15 @@ agent to do them. The result is kept only until Jig UI stops.
 
 **Upgrade all…** above the projects lists every project with an upgrade to make, and whether this
 machine's Jig is updated first. Confirmed, it runs `jig self-update` when a project says a release
-is out, then `jig upgrade` in each project in turn, one at a time, the order they were connected —
+is out, then `jig upgrade` in each project, up to 3 at a time, taken in the order they were connected —
 without the dry run each card shows; the question before it is a dialog, and **Cancel** closes it. Each card
 says *Upgrading…* and then what its upgrade came to, as above. While it runs, the line above the projects says which
-project it is on and how many of how many, with a bar, and that project spins in the list; a toast names it too and, at
-the end, says which were upgraded and which were left alone: up to date, or not readable just then. Closing that toast
+projects it is on, how many wait for a place and how many are done, with a bar; a toast says the same and, at
+the end, says which were upgraded and which were left alone: up to date, or not readable just then, and how many wait
+for you. Beside each project's name the list shows where its upgrade stands: *queued*, *upgrading* (with a spinner),
+*PR* (its pull request waits for a merge), *merged* (merged, not brought here yet: **Check merge**), *needs you*,
+*failed* or a tick; hover it for the whole sentence. Those that wait for you are amber, and a mark stays until you close
+the project's result or **Check merge** finishes the upgrade. It shows for an upgrade started from a card too. Closing that toast
 dismisses the report. If `jig self-update` fails, no project is upgraded and the toast says why; a refusal to start,
 because another run is under way, is a toast that stays until you close it.
 
