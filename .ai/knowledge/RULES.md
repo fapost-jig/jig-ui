@@ -107,6 +107,10 @@ are added as sections of this file.
   `RELEASING.md` lists. `docs/` is the public documentation, and a user reads it before trying
   what a release says it does. (The maintainer, 2026-10-22. Checked in review of the version pull
   request.)
+- A release's level follows the compatibility promise of 1.0: a change that drops a command or option `jig-ui --help`
+  lists, or changes one or `install.sh` incompatibly, is a major version; a release that raises the minimum Jig is a minor
+  one and says so in its changelog's `### Upgrade` block; `jig-ui team-server` is experimental and outside the promise. (adr-20261218-jig-ui-1-0-what-a-major-version-means. The maintainer, 2026-12-18. Checked in review of the
+  version pull request.)
 - Every page in `docs/` compiles as MDX: Mintlify deploys `docs/` from `main` and, when a page
   does not parse, keeps the old site with no failing check of ours, which left 0.4.0 off the site.
   A literal `<word>` outside code is written `&lt;word&gt;`. (The maintainer, 2026-10-29. Checked by
