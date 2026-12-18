@@ -12,7 +12,7 @@ paths:
   - web/lib/tones.ts
   - server/source/local.ts
 summary: On Jig's staging flow parked tasks sit in Review and On staging, a Review card says its review's state, and Ready shows the promotion with its link; Jig 0.45.0 is read into 0.46.0's shape.
-reviewed_at: 2026-11-18
+reviewed_at: 2026-12-18
 ---
 # On Jig's staging flow the board has a Review and an On staging column, between In progress and Ready
 
@@ -39,7 +39,11 @@ gate, 2026-11-17.
   `stagingFlow` carries it to `columns()`. A colleague on the staging flow with no live task saw five columns and took
   it for a bug.)* Seven
   columns are at least 11.5rem wide instead of 14rem (`BoardColumns.vue`), so they fit a 1440px window with a classic
-  scrollbar (12rem left it no room, task `staging-nits`).
+  scrollbar (12rem left it no room, task `staging-nits`). *(Amended by task `wide-board-cards`, 2026-12-18: an open
+  column is at least 17rem on either flow, so a card's footer is never cut, and the board scrolls sideways when the
+  columns do not fit; a person folds a column into a narrow strip to make room, feature-board. At 11.5rem the footer
+  lost its date — "11 da" — and goals wrapped into short lines; the maintainer chose folding with scroll from
+  screenshots of the board.)*
 - **A card in Review says its review** (`inReview` in `web/lib/waits.ts`): "Approved — yours to land" or, with no
   approval read, "Pull request into staging — yours to land" for `hint: landing`, in the attention tone; "Waits for review
   from <logins>"; "Changes requested", attention; "Approved" (the agent lands it); "No review requested yet"; and, the
@@ -75,7 +79,8 @@ gate, 2026-11-17.
 ## Consequences
 
 - A board on the staging flow is seven columns wide; narrower than 1440px it scrolls sideways, as five do on a narrow
-  window.
+  window. *(Amended by task `wide-board-cards`, 2026-12-18: seven open columns of 17rem scroll sideways at 1440px too,
+  until the person folds some.)*
 - A project with no task listed, on Jig 0.45.0 or later, runs one more Jig at each read, `config keys --json`; a run
   Jig refuses shows five columns rather than failing the board, while an answer JigClient cannot read fails it as
   `incompatible`, as adr-20261018-jig-answers-checked-by-zod-schemas has every read do.

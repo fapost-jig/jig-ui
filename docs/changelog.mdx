@@ -8,6 +8,11 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
 
 ## Unreleased
 
+- **Wider cards on the board**: an open column is at least 17rem wide, so a card's footer — priority, class, pull request
+  and date — fits, and the board scrolls sideways when the columns do not fit the window. A column folds into a narrow
+  strip with the arrow beside its title: the strip shows the task count and a square for each task, and a folded column
+  still takes a drop. Paused starts folded, and the browser remembers your choice for each project. A card's footer wraps
+  instead of clipping the date. ([The board](/projects#the-board))
 - **Upgrade all** upgrades up to 3 projects at a time instead of one after another, and the project list shows where each
   project's upgrade stands beside its name: queued, upgrading, pull request to merge, merged, needs you, failed or done,
   amber where it waits for you. The line above the projects says which projects it is on, how many wait and how many are

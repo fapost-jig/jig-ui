@@ -181,8 +181,8 @@
         cancel
       </button>
     </p>
-    <!-- The footer: priority, class, the pull request with its CI, and when Jig last wrote the task. -->
-    <div class="flex min-w-0 items-center gap-1.5 border-t pt-2">
+    <!-- The footer: priority, class, the pull request with its CI, and when Jig last wrote the task; it wraps rather than clips. -->
+    <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-t pt-2">
       <Badge
         v-if="task.priority !== null"
         class="border-transparent font-semibold"
