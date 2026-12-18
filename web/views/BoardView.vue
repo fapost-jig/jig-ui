@@ -50,6 +50,7 @@
   import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
   import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
   import { conflict } from '@/lib/conflict';
+  import { FOLDS, foldsOf, isFolded, withFold } from '@/lib/fold';
   import { landed, type OpenDocument, opened, ownedBy } from '@/lib/documents';
   import { listed } from '@/lib/specs';
   import { useDecisions } from '@/lib/decisions';
@@ -267,6 +268,33 @@
   const sifted = computed(() =>
     typeof board.value === 'object' && board.value.state === 'ready' ? sift(board.value.columns, sifting.value) : [],
   );
+
+  /**
+   * The columns folded into strips: the person's choices, remembered by this browser for each project, over the defaults
+   * (only Paused is folded). Storage that throws leaves the defaults.
+   */
+  function storedFolds(): string | null {
+    try {
+      return localStorage.getItem(FOLDS);
+    } catch {
+      return null;
+    }
+  }
+  const foldChoices = ref(storedFolds());
+  const folded = computed(() => {
+    const choices = foldsOf(foldChoices.value, props.id);
+    return sifted.value.filter((c) => isFolded(c.id, choices)).map((c) => c.id);
+  });
+
+  function fold(column: string, to: boolean): void {
+    // Read again first: another tab may have folded a column of another project since this one opened.
+    foldChoices.value = withFold(storedFolds() ?? foldChoices.value, props.id, column, to);
+    try {
+      localStorage.setItem(FOLDS, foldChoices.value);
+    } catch {
+      // Storage refused: the choice holds until the page closes.
+    }
+  }
 
   const shownCount = computed(() => sifted.value.reduce((n, c) => n + c.cards.length, 0));
 
@@ -1002,11 +1030,13 @@
       :selected="selected"
       :details="details"
       :pending="pending"
+      :folded="folded"
       :changed="changed"
       :specs="specIds"
       :reviewing="reviewing"
       :pr-status="prStatus"
       @toggle="(task) => (selected = selected === task ? undefined : task)"
+      @fold="fold"
       @move="move"
       @prioritise="prioritise"
       @pause="pause"

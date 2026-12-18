@@ -14,7 +14,7 @@ are added as sections of this file.
   `instance.json` and `open.html`, in the user's config directory, written atomically — and the
   background instance's `server.log` there, its output, overwritten by each `jig-ui start`
   (task background-service). A
-  preference of one browser — the theme, Board or List — is that browser's `localStorage`, not
+  preference of one browser — the theme, Board or List, a board's folded columns — is that browser's `localStorage`, not
   a file. (adr-20261014-local-server-access-guard,
   adr-20261017-browser-opens-through-a-redirect-file, adr-20261018-page-built-from-shadcn-vue-with-router-and-canvas. Checked in review.)
   The team server (`jig-ui team-server`) stores nothing but `team.db` in `JIG_UI_DATA`, created 0600

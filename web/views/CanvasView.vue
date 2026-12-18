@@ -714,8 +714,11 @@
       <AttentionItem :item="pullRequestItems[1]!" />
     </CanvasSection>
 
-    <CanvasSection title="ColumnHeader" note="each column's title and count">
+    <CanvasSection title="ColumnHeader" note="each column's title and count; then the same written downwards for a folded column's strip">
       <ColumnHeader v-for="column in columns" :key="column.id" :title="column.title" :count="column.count" />
+      <div class="flex gap-6">
+        <ColumnHeader v-for="column in columns" :key="column.id" :title="column.title" :count="column.count" vertical />
+      </div>
     </CanvasSection>
 
     <CanvasSection
@@ -889,7 +892,7 @@
 
     <CanvasSection
       title="BoardColumns"
-      note="cards in every column, one open with its details, two changed since a refused change; no live task"
+      note="every column open, at least 17rem wide, so the board scrolls sideways: cards in every column, one open with its details, two changed since a refused change; no live task; then the same board with Ready, Backlog and Paused folded into strips (a square for each card, a tooltip with its goal), with every column folded — a square amber where its card changed since a refused change, pulsing while its change is on its way —, with no live task and every column folded, and with Paused folded the way the board starts"
     >
       <div class="flex h-[28rem] flex-col">
         <BoardColumns
@@ -903,6 +906,24 @@
       </div>
       <div class="flex h-40 flex-col">
         <BoardColumns project="jig-ui" :columns="emptyBoard" />
+      </div>
+      <div class="flex h-[28rem] flex-col">
+        <BoardColumns project="jig-ui" :columns="board" :folded="['ready', 'backlog', 'paused']" />
+      </div>
+      <div class="flex h-[28rem] flex-col">
+        <BoardColumns
+          project="jig-ui"
+          :columns="board"
+          :folded="board.map((c) => c.id)"
+          :pending="tasks[0]!.id"
+          :changed="[tasks[1]!.id, tasks[3]!.id]"
+        />
+      </div>
+      <div class="flex h-40 flex-col">
+        <BoardColumns project="jig-ui" :columns="emptyBoard" :folded="emptyBoard.map((c) => c.id)" />
+      </div>
+      <div class="flex h-[28rem] flex-col">
+        <BoardColumns project="jig-ui" :columns="board" :folded="['paused']" />
       </div>
     </CanvasSection>
 

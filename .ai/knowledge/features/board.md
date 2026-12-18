@@ -14,8 +14,9 @@ paths:
   - web/lib/refusal.ts
   - web/lib/sift.ts
   - web/components/SpecMark.vue
+  - web/lib/fold.ts
 summary: Board columns from Jig's task state, first rule wins, shown Needs you first; Board and List views; why Needs you is read from state, not attention
-reviewed_at: 2026-11-25
+reviewed_at: 2026-12-18
 ---
 # Board
 
@@ -64,7 +65,17 @@ column, and each List group, is a tinted panel with the column's accent as a str
 an empty column holds a dashed "nothing here" box, an empty group is its muted header alone — but In
 progress, which keeps a dashed box saying a task from Backlog comes there once started; both
 still take a drop, so Paused does (adr-20261110-the-page-speaks-a-quiet-design-language). The
-two take the columns as props; the task's details are read on its page (feature-task-details).
+two take the columns as props; the task's details are read on its page (feature-task-details). On Board an open
+column is at least 17rem wide, so a card's footer — priority, class, pull request, its day — fits, and wraps rather than
+clips where it does not; when the columns do not fit the window the board scrolls sideways. A person **folds** a column
+into a strip 2.75rem wide (the arrow beside its title; the arrow on the strip unfolds it, one button that keeps its focus):
+its count, its title written downwards, and a square for each card shown — a link to the task's page with a tooltip of its
+key and goal, amber where the card changed since a refused change, pulsing while its change is on its way. A strip still
+takes a drop from another column — pause, resume, land — but none within it: a square is not dragged and has no menu. Only
+Paused starts folded; the person's choice wins, kept by the browser for each project (`localStorage`
+`jig-ui.board-folds`, `{ project: { column: folded } }`, the decision in `web/lib/fold.ts`), and storage that refuses
+leaves the defaults (task `wide-board-cards`, adr-20261117-on-the-staging-flow-review-and-on-staging-are-columns as
+amended).
 Specs (feature-specs) and Knowledge (feature-knowledge) are the third and fourth choices of the same switch; the sort
 and filters show for Board and List only. `?view=` in the address (the workspace card's link to Knowledge) opens that
 view as a press on it would, remembered, and is dropped from the address; `?spec=` names the spec
@@ -247,3 +258,10 @@ done, or moving.
   (`jig spec link`) has no item yet.
 - The view remembered in Jig UI's settings file — rejected: a preference of one browser need
   not survive it.
+- Folding columns with a sideways scroll (task `wide-board-cards`, 2026-12-18, the maintainer's choice from a YouTrack
+  board and screenshots of ours): seven columns of 11.5rem cut a card's date ("11 da") and wrapped goals into short
+  lines. A wider minimum alone — rejected: at 1440px most columns leave the window and the person scrolls for every one.
+  Folding an empty column by itself — rejected: a card that arrives later would hide in a strip, worst of all in Needs
+  you; only Paused, work set aside, starts folded. The fold kept in the settings file — rejected, as the view is: a
+  preference of one browser. Hiding a folded column's drop — rejected, as hiding an empty List group was: Paused would
+  lose its drop.

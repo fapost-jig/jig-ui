@@ -257,6 +257,14 @@ Each is checked against the list as you saw it; when the project changed since, 
 says so. A closed task that never had a branch, or whose branch housekeeping never
 sees merged, stays. The history of finished work is the project's merged pull requests.
 
+An open column is never narrower than a card's footer needs, so when the columns do not fit the window the board
+scrolls sideways. To make room, **fold** a column into a narrow strip with the arrow beside its title, and unfold it with
+the arrow on the strip. The strip shows how many tasks the column holds and a small square for each: pointing at a
+square names the task and its goal, and a press opens the task's page. A folded column still takes a drop, so a card
+dragged onto Paused or On staging lands there as before. A square is not dragged and has no ⋯ menu: unfold the column,
+or use **List**, to move, pause or resume one of its tasks. Paused starts folded; the browser remembers each choice for
+each project.
+
 **Board / List** switches between the columns side by side and a list: the same columns as groups of
 rows, each group folding away; **Specs** shows the project's specs ([Specs](#specs)); **Knowledge**,
 the knowledge waiting for your decision ([Deciding knowledge](#deciding-knowledge)). The browser
@@ -349,7 +357,8 @@ agent may be in one of its stages. If somebody paused the task first, the board 
 
 ## Resuming a task
 
-**Drag a paused card out of Paused**, or choose **Resume** in its ⋯ menu, to resume it. (A task
+**Drag a paused card out of Paused**, or choose **Resume** in its ⋯ menu, to resume it; Paused starts folded on the
+board, so unfold it first. (A task
 parked at a staging branch is taken back the same way: [Tasks on staging](#tasks-on-staging).) Jig UI
 runs `jig task resume <id>` in the project's main checkout, with the revision of the board you saw,
 and the card moves to the column the task is in once resumed: that column is the only one the

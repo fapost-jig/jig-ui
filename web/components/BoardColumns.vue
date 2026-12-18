@@ -1,16 +1,21 @@
 <script setup lang="ts">
+  import { ChevronLeft, ChevronRight } from '@lucide/vue';
   import type { Column, Place, PrStatus, ReadyDetails, Reviewers } from '@/api';
   import type { StagingStep } from '@/lib/staging';
+  import { Button } from '@/components/ui/button';
+  import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
   import { useDrop } from '@/lib/drop';
   import { specOpens } from '@/lib/sift';
-  import { columnAccent } from '@/lib/tones';
+  import { cardKey } from '@/lib/task-key';
+  import { attentionFill, columnAccent } from '@/lib/tones';
   import ColumnHeader from './ColumnHeader.vue';
   import GroupPanel from './GroupPanel.vue';
   import TaskCard from './TaskCard.vue';
 
   /**
    * The board side by side; `selected` is the card expanded into its `details`. A card is moved in Jig's queue by
-   * dragging it within its column, or from its menu; `pending` is the one whose change is on its way.
+   * dragging it within its column, or from its menu; `pending` is the one whose change is on its way. A column in `folded`
+   * is a narrow strip: its count, its title and a square for each card, and it still takes a drop.
    */
   defineProps<{
     project: string;
@@ -18,6 +23,8 @@
     selected?: string;
     details?: ReadyDetails | 'unavailable';
     pending?: string;
+    /** The ids of the columns shown as strips; none when absent. */
+    folded?: string[];
     changed?: string[];
     /** Sorted other than by Jig's queue: a card moves neither by a drop within its column nor from its menu. */
     sorted?: boolean;
@@ -46,6 +53,7 @@
     close: [task: string];
     openSpec: [spec: string];
     staging: [task: string, step: StagingStep];
+    fold: [column: string, folded: boolean];
   }>();
 
   const drag = useDrop(
@@ -59,10 +67,10 @@
 </script>
 
 <template>
-  <!-- Seven columns on Jig's staging flow take 11.5rem each, so they fit a 1440px window with a scrollbar; five keep 14rem. -->
+  <!-- An open column is at least 17rem, so a card's footer fits; the board scrolls sideways when they do not fit the window. A folded one is a strip. -->
   <div
     class="grid min-h-0 flex-1 grid-flow-col gap-3 overflow-auto px-3 pb-3"
-    :class="columns.length > 5 ? 'auto-cols-[minmax(11.5rem,1fr)]' : 'auto-cols-[minmax(14rem,1fr)]'"
+    :style="{ gridTemplateColumns: columns.map((c) => (folded?.includes(c.id) ? '2.75rem' : 'minmax(17rem,1fr)')).join(' ') }"
   >
     <GroupPanel
       v-for="column in columns"
@@ -72,15 +80,61 @@
       class="mt-3"
       :aria-labelledby="`column-${column.id}`"
       :class="gap?.list === column.id && gap.index < 0 && 'ring-2 ring-primary/40'"
-      @dragover="(e: DragEvent) => drag.over(e, column.id, sorted ? undefined : column.cards)"
+      @dragover="(e: DragEvent) => drag.over(e, column.id, sorted || folded?.includes(column.id) ? undefined : column.cards)"
       @drop.prevent="drag.drop(column.id)"
     >
       <template #head>
-        <h2 :id="`column-${column.id}`" class="px-3 pt-2.5 pb-1">
-          <ColumnHeader :title="column.title" :count="column.cards.length" />
-        </h2>
+        <!-- One head for both: the fold button stays the same element, so a press keeps its focus; on a strip it goes first. -->
+        <div
+          :class="
+            folded?.includes(column.id)
+              ? 'flex flex-col items-center gap-2 px-1 pt-2 pb-1'
+              : 'flex items-center gap-1 pt-2.5 pr-2 pb-1 pl-3'
+          "
+        >
+          <h2 :id="`column-${column.id}`" :class="!folded?.includes(column.id) && 'min-w-0 flex-1'">
+            <ColumnHeader :title="column.title" :count="column.cards.length" :vertical="folded?.includes(column.id)" />
+          </h2>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            :class="folded?.includes(column.id) && '-order-1'"
+            :aria-label="`${folded?.includes(column.id) ? 'Unfold' : 'Fold'} ${column.title}`"
+            :aria-expanded="!folded?.includes(column.id)"
+            :title="folded?.includes(column.id) ? 'Unfold' : 'Fold'"
+            @click="emit('fold', column.id, !folded?.includes(column.id))"
+          >
+            <ChevronRight v-if="folded?.includes(column.id)" />
+            <ChevronLeft v-else />
+          </Button>
+        </div>
       </template>
-      <ul class="relative flex flex-col gap-2 p-2">
+      <TooltipProvider v-if="folded?.includes(column.id)" :delay-duration="300">
+        <ul class="flex flex-wrap justify-center gap-1 px-1.5 pt-1.5 pb-2">
+          <li v-for="task in column.cards" :key="task.id">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <RouterLink
+                  :to="`/projects/${encodeURIComponent(project)}/tasks/${encodeURIComponent(task.id)}`"
+                  :aria-label="task.id"
+                  class="block size-2.5 rounded-[2px]"
+                  :class="[
+                    changed?.includes(task.id) ? attentionFill : 'bg-foreground/35 hover:bg-foreground/70',
+                    pending === task.id && 'animate-pulse',
+                  ]"
+                />
+              </TooltipTrigger>
+              <TooltipContent side="right" class="max-w-64 flex-col items-start gap-0.5">
+                <span class="font-mono text-xs">{{ cardKey(task.id, task.goal, false) ?? task.id }}</span>
+                <span v-if="task.goal" class="line-clamp-3 text-xs opacity-70">{{ task.goal }}</span>
+                <span v-if="pending === task.id" class="text-xs">sending to Jig…</span>
+                <span v-else-if="changed?.includes(task.id)" class="text-xs">Changed while you acted</span>
+              </TooltipContent>
+            </Tooltip>
+          </li>
+        </ul>
+      </TooltipProvider>
+      <ul v-else class="relative flex flex-col gap-2 p-2">
         <li
           v-for="(task, i) in column.cards"
           :key="task.id"
