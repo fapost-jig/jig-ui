@@ -70,6 +70,17 @@ The request asks npm's registry for the package's newest version numbers and car
 or your projects. Without a network, or on any error, the page says nothing. To turn it off, set
 `NO_UPDATE_NOTIFIER=1` where Jig UI starts.
 
+## Versions
+
+From 1.0.0, the version number says what an upgrade asks of you:
+
+- Within 1.x, the commands and options `jig-ui --help` lists (the same with `npx @fapost/jig-ui`) and the one-line
+  installer keep working as before. A change that breaks one of them is a new major version.
+- A release that needs a newer Jig in your projects than the one before is a minor release: projects on the older Jig
+  are not read until you run `jig upgrade` in them, and the release's entry in the [changelog](/changelog) says so under
+  **Upgrade**.
+- `jig-ui team-server` is experimental and may change in any release.
+
 ## Running it in the background
 
 To keep Jig UI running without a terminal window, start it in the background:

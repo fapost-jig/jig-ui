@@ -30,8 +30,8 @@ Commands:
   open           Open the running Jig UI in the browser
   reset-token    Make the next start use a new token: pages opened with the old one are refused
   serve          Run in this terminal without a browser or a folder: what start runs
-  team-server    Run the team server, for a container: settings from JIG_UI_PUBLIC_URL and the
-                 other variables in the team server's docs
+  team-server    Experimental, may change in any release. Run the team server, for a container:
+                 settings from JIG_UI_PUBLIC_URL and other environment variables
 
 Options:
   --port <n>     Port to listen on (default 4870); run, start, serve and team-server
