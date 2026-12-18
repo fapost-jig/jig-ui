@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { Check, ChevronsUpDown } from '@lucide/vue';
-  import type { Project } from '@/api';
+  import type { Machine, Project } from '@/api';
   import { Button } from '@/components/ui/button';
   import {
     Combobox,
@@ -16,11 +16,12 @@
   } from '@/components/ui/combobox';
   import ProjectMark from './ProjectMark.vue';
 
-  /** `current` is the project whose page is open, if any. A project picked from the list is emitted; the slot goes at the right end. */
+  /** `current` is the project whose page is open, if any; `machine`, what Upgrade all is doing, for each project's mark. A project picked from the list is emitted; the slot goes at the right end. */
   defineProps<{
     projects: Project[];
     current?: string;
     version?: string;
+    machine?: Machine;
   }>();
 
   const emit = defineEmits<{
@@ -58,7 +59,7 @@
           <ComboboxGroup>
             <ComboboxItem v-for="project in projects" :key="project.id" :value="project.id" @select="emit('pick', project.id)">
               <span class="min-w-0 flex-1 truncate">{{ project.id }}</span>
-              <ProjectMark :project="project" />
+              <ProjectMark :project="project" :machine="machine" />
               <ComboboxItemIndicator><Check /></ComboboxItemIndicator>
             </ComboboxItem>
           </ComboboxGroup>

@@ -1,4 +1,5 @@
 import type { LandedAll, Machine, Project, UpgradePlan } from '../api';
+import type { Listed } from './projects';
 import type { Tone } from './tones';
 
 /**
@@ -76,45 +77,56 @@ export function heldLine(machine: Machine | undefined, project: Project, release
   if (!needsUpgrade(project, release) && mergeWaitOf(project) === undefined) return undefined;
   const run = machine.upgradeAll;
   if (run?.state === 'running') {
-    if (run.current === project.id) return 'Upgrade all is upgrading this project now.';
-    return run.current === null
+    if (run.current.includes(project.id)) return 'Upgrade all is upgrading this project now.';
+    if (run.waiting.includes(project.id)) return 'This project waits its turn in Upgrade all: its upgrade starts when a place is free.';
+    return run.current.length === 0
       ? 'Upgrade all is under way: the upgrade waits for it to end.'
-      : `Upgrade all is under way, now on ${run.current}: the upgrade waits for it to end.`;
+      : `Upgrade all is under way, now on ${run.current.join(', ')}: the upgrade waits for it to end.`;
   }
   if (machine.selfUpdate?.state === 'running') return "This machine's Jig is being updated: the upgrade waits for it to end.";
   return 'Check all merges is under way: the upgrade waits for it to end.';
 }
 
 /**
- * How far Upgrade all has got while it runs: the project it is on (`null` while this machine's Jig is updated or the
- * projects are read), how many it has upgraded, and of how many. The run knows only what it has done, so the rest are the
- * projects the page reads as still having an upgrade to make — the one under way among them —, which is what it goes on to.
+ * How far Upgrade all has got while it runs: the projects it is on (none while this machine's Jig is updated or the
+ * projects are read), how many wait for a place, how many it has upgraded, and of how many, in a line. The run knows only
+ * what it has done, so the rest are the projects the page reads as still having an upgrade to make — those under way among
+ * them —, which is what it goes on to.
  */
 export function upgradeAllProgress(
   machine: Machine | undefined,
   projects: Project[],
 ):
   | {
-      current: string | null;
+      current: string[];
+      waiting: number;
       done: number;
       of: number;
+      text: string;
     }
   | undefined {
   const all = machine?.upgradeAll;
   if (all?.state !== 'running') return undefined;
-  const left = projects.filter((p) => !all.upgraded.includes(p.id) && (p.id === all.current || needsUpgrade(p, machine?.release ?? null)));
+  const left = projects.filter(
+    (p) => !all.upgraded.includes(p.id) && (all.current.includes(p.id) || needsUpgrade(p, machine?.release ?? null)),
+  );
   const done = all.upgraded.length;
-  return { current: all.current, done, of: Math.max(done + left.length, done + (all.current === null ? 0 : 1)) };
+  const of = Math.max(done + left.length, done + all.current.length + all.waiting.length);
+  const parts = [`upgrading ${all.current.join(', ')}`];
+  if (all.waiting.length) parts.push(`${all.waiting.length} waiting`);
+  if (done) parts.push(`${done} done`);
+  const text = all.current.length === 0 ? 'Upgrade all: getting ready…' : `Upgrade all: ${parts.join('; ')}`;
+  return { current: all.current, waiting: all.waiting.length, done, of, text };
 }
 
 /**
- * The projects whose upgrade runs now, for the list beside the card: each one's own run, and the one Upgrade all is on,
- * which may not show its run yet.
+ * The projects whose upgrade runs now, for the list beside the card: each one's own run, and the ones Upgrade all is on,
+ * which may not show their run yet.
  */
 export function upgradingNow(machine: Machine | undefined, projects: Project[]): string[] {
   const ids = projects.filter((p) => p.upgrade?.state === 'running').map((p) => p.id);
-  const current = machine?.upgradeAll?.state === 'running' ? machine.upgradeAll.current : null;
-  return current !== null && !ids.includes(current) ? [...ids, current] : ids;
+  const current = machine?.upgradeAll?.state === 'running' ? machine.upgradeAll.current : [];
+  return [...ids, ...current.filter((id) => !ids.includes(id))];
 }
 
 /** What the page says of Upgrade all and of a self-update: under way, or what it came to; none when nothing ran. */
@@ -137,15 +149,13 @@ export function machineLine(
   }
   if (machine?.landingAll) return { text: 'Checking the merges of upgrade pull requests…', tone: 'quiet', reasons: [], ended: false };
   if (all?.state === 'running') {
-    if (all.current === null) {
+    if (all.current.length === 0) {
       const text =
         machine?.selfUpdate?.state === 'running' ? 'Upgrade all: updating Jig on this machine…' : 'Upgrade all: reading the projects…';
       return { text, tone: 'quiet', reasons: [], ended: false };
     }
-    const after = all.upgraded.length ? ` (done: ${listed(all.upgraded)})` : '';
-    const step = upgradeAllProgress(machine, projects);
-    const of = step ? `, ${step.done + 1} of ${step.of}` : '';
-    return { text: `Upgrade all: upgrading ${all.current}${of}…${after}`, tone: 'quiet', reasons: [], ended: false };
+    const text = upgradeAllProgress(machine, projects)?.text ?? 'Upgrade all: getting ready…';
+    return { text: `${text}…`, tone: 'quiet', reasons: [], ended: false };
   }
   if (all?.state === 'done') {
     if (all.failed)
@@ -156,6 +166,9 @@ export function machineLine(
     if (waiting.length)
       parts.push(`${listed(waiting)} ${waiting.length === 1 ? 'waits' : 'wait'} for a pull request: Check merge once merged`);
     if (all.skipped.length) parts.push(`left ${listed(all.skipped)} alone`);
+    // The marks in the list say which, and what each waits for; those named above as waiting for a pull request are not counted again.
+    const wait = projects.filter((p) => all.upgraded.includes(p.id) && !waiting.includes(p.id) && upgradeStep(p, machine)?.waits).length;
+    if (wait) parts.push(`${wait} ${wait === 1 ? 'waits' : 'wait'} for you: see the marks in the list`);
     return { text: `Upgrade all ${parts.join('; ')}. Each card says what its upgrade came to.`, tone: 'quiet', reasons: [], ended: true };
   }
   return undefined;
@@ -262,6 +275,65 @@ export function upgradeResult(run: Exclude<UpgradeRun, { state: 'running' }>): U
       return said("Linked to Jig's source; nothing to commit.", 'good');
     default:
       return said(`Jig ended the upgrade: ${outcome}.`, 'quiet');
+  }
+}
+
+/** Where a project's upgrade stands, as the mark beside its name says it. */
+export type UpgradeStepKind = 'queued' | 'upgrading' | 'pr' | 'merged' | 'needs-you' | 'failed' | 'done';
+
+/** A project's step in an upgrade: a word for the mark, a sentence for its hover and label, and whether it waits for the person. */
+export interface UpgradeStep {
+  kind: UpgradeStepKind;
+  /** The short word the mark shows. */
+  word: string;
+  /** The whole sentence, for the mark's hover and its label. */
+  text: string;
+  /** The step waits for the person: they merge, check the merge, or look at what the upgrade came to. */
+  waits: boolean;
+  tone: Tone;
+}
+
+/**
+ * Where the project's upgrade stands, from what the server already sends: a run of Upgrade all or its own that is under
+ * way, a place waiting for it in Upgrade all, the pull request it waits for, or what its last run came to — until the
+ * person dismisses that. None when nothing runs and nothing waits. A step that waits for the person is `attention`; the
+ * words of `needs-you`, `failed` and `done` are the card's own (`upgradeResult`), so the list and the card never differ.
+ */
+export function upgradeStep(project: Listed, machine: Machine | undefined): UpgradeStep | undefined {
+  if (project.state === 'reading') return undefined;
+  if (upgradingNow(machine, [project]).includes(project.id)) {
+    const landing = project.upgrade?.state === 'running' && project.upgrade.landing === true;
+    const text = landing ? 'Upgrade: Jig is checking the merge of its pull request.' : 'Upgrade: Jig is upgrading this project now.';
+    return { kind: 'upgrading', word: 'upgrading', text, waits: false, tone: 'quiet' };
+  }
+  const all = machine?.upgradeAll;
+  if (all?.state === 'running' && all.waiting.includes(project.id)) {
+    return { kind: 'queued', word: 'queued', text: 'Upgrade: waits its turn in Upgrade all.', waits: false, tone: 'quiet' };
+  }
+  const wait = mergeWaitOf(project);
+  if (wait?.state === 'open') {
+    return { kind: 'pr', word: 'PR', text: 'Upgrade: its pull request waits for a merge.', waits: true, tone: 'attention' };
+  }
+  if (wait?.state === 'merged') {
+    return {
+      kind: 'merged',
+      word: 'merged',
+      text: 'Upgrade: its pull request is merged; Check merge brings the upgrade here.',
+      waits: true,
+      tone: 'attention',
+    };
+  }
+  if (!project.upgrade || project.upgrade.state === 'running') return undefined;
+  const result = upgradeResult(project.upgrade);
+  switch (result.tone) {
+    case 'good':
+      return { kind: 'done', word: '✓', text: `Upgrade: ${result.text}`, waits: false, tone: 'good' };
+    case 'attention':
+      return { kind: 'needs-you', word: 'needs you', text: result.text, waits: true, tone: 'attention' };
+    case 'bad':
+      return { kind: 'failed', word: 'failed', text: result.text, waits: true, tone: 'attention' };
+    default:
+      return undefined;
   }
 }
 

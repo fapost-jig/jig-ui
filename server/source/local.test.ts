@@ -2653,34 +2653,34 @@ describe('localSource, self-update and Upgrade all', () => {
   });
 
   describe('Upgrade all', () => {
-    it('answers at once and upgrades the projects that show an upgrade one at a time, in the order connected', async () => {
+    it('answers at once and upgrades the projects that show an upgrade side by side, in the order connected', async () => {
       const { source } = fresh();
       const one = behind('ua-one');
       const two = behind('ua-two');
       await source.connect(one);
       await source.connect(two);
       expect(await source.upgradeAll()).toEqual({ state: 'started' });
-      expect(source.machine().upgradeAll).toEqual({ state: 'running', since: expect.any(String), current: null, upgraded: [] });
+      expect(source.machine().upgradeAll).toEqual({ state: 'running', since: expect.any(String), current: [], waiting: [], upgraded: [] });
 
-      await until(() => log(one, 'upgrade --json') > 0);
-      expect(source.machine().upgradeAll).toMatchObject({ state: 'running', current: 'ua-one', upgraded: [] });
-      await delay(250);
-      // The second waits for the first to end.
-      expect(log(two, 'upgrade --json')).toBe(0);
+      // Both runs are under way at once: the second does not wait for the first to end.
+      await until(() => log(one, 'upgrade --json') > 0 && log(two, 'upgrade --json') > 0);
+      expect(source.machine().upgradeAll).toMatchObject({ state: 'running', current: ['ua-one', 'ua-two'], waiting: [], upgraded: [] });
       expect(await source.upgradeAll()).toEqual({ state: 'refused', code: 'running' });
       expect(await source.selfUpdate()).toEqual({ state: 'refused', code: 'running' });
       expect(await source.upgrade('ua-two')).toEqual({ state: 'refused', code: 'running' });
       expect(await source.planUpgrade('ua-two')).toEqual({ state: 'refused', code: 'running' });
 
-      go(one);
-      await until(() => log(two, 'upgrade --json') > 0);
-      expect(source.machine().upgradeAll).toMatchObject({ state: 'running', current: 'ua-two', upgraded: ['ua-one'] });
       go(two);
+      await until(() => source.machine().upgradeAll?.state === 'running' && source.machine().upgradeAll?.upgraded.length === 1);
+      // The first is still under way: Upgrade all is not done, and still holds every other run.
+      expect(source.machine().upgradeAll).toMatchObject({ state: 'running', current: ['ua-one'], upgraded: ['ua-two'] });
+      expect(await source.upgradeAll()).toEqual({ state: 'refused', code: 'running' });
+      go(one);
       await ended(source);
       expect(source.machine().upgradeAll).toEqual({
         state: 'done',
         at: expect.any(String),
-        upgraded: ['ua-one', 'ua-two'],
+        upgraded: ['ua-two', 'ua-one'],
         skipped: [],
         failed: null,
       });
@@ -2689,6 +2689,65 @@ describe('localSource, self-update and Upgrade all', () => {
       expect(calls(two)).not.toContain('self-update');
       expect(log(one, 'upgrade --json')).toBe(1);
       expect(log(two, 'upgrade --json')).toBe(1);
+    });
+
+    it('runs no more than three at once, and takes the next in registry order when one ends', async () => {
+      const { source } = fresh();
+      const dirs = ['a', 'b', 'c', 'd', 'e'].map((n) => behind(`up-${n}`));
+      for (const dir of dirs) await source.connect(dir);
+      await source.upgradeAll();
+      await until(() => dirs.slice(0, 3).every((d) => log(d, 'upgrade --json') > 0));
+      await delay(250);
+      expect(source.machine().upgradeAll).toMatchObject({
+        state: 'running',
+        current: ['up-a', 'up-b', 'up-c'],
+        waiting: ['up-d', 'up-e'],
+        upgraded: [],
+      });
+      expect(log(dirs[3]!, 'upgrade --json')).toBe(0);
+      expect(log(dirs[4]!, 'upgrade --json')).toBe(0);
+
+      go(dirs[1]!);
+      await until(() => log(dirs[3]!, 'upgrade --json') > 0);
+      expect(source.machine().upgradeAll).toMatchObject({ current: ['up-a', 'up-c', 'up-d'], waiting: ['up-e'], upgraded: ['up-b'] });
+      expect(log(dirs[4]!, 'upgrade --json')).toBe(0);
+      for (const dir of dirs) go(dir);
+      await ended(source);
+      expect(source.machine().upgradeAll).toMatchObject({ state: 'done', skipped: [], failed: null });
+      const done = (source.machine().upgradeAll as { upgraded: string[] }).upgraded;
+      expect([...done].sort()).toEqual(['up-a', 'up-b', 'up-c', 'up-d', 'up-e']);
+    });
+
+    it('is done only after every run has ended, also when one run throws', async () => {
+      const { source } = fresh();
+      const one = behind('ur-one');
+      const two = behind('ur-two');
+      await source.connect(one);
+      await source.connect(two);
+      let armed = false;
+      // The end of the first run throws where the source tells its listeners.
+      const unsubscribe = source.subscribe((change) => {
+        if (armed && change.id === 'ur-one') {
+          armed = false;
+          throw new Error('a listener failed');
+        }
+      });
+      await source.upgradeAll();
+      await until(() => log(one, 'upgrade --json') > 0 && log(two, 'upgrade --json') > 0);
+      armed = true;
+      go(one);
+      await until(() => !armed);
+      await delay(250);
+      // The second is still under way: the failed run did not end Upgrade all, nor lift what it holds.
+      expect(source.machine().upgradeAll).toMatchObject({ state: 'running', current: ['ur-two'] });
+      expect(await source.upgradeAll()).toEqual({ state: 'refused', code: 'running' });
+      expect(await source.upgrade('ur-two')).toEqual({ state: 'refused', code: 'running' });
+      go(two);
+      await ended(source);
+      expect(source.machine().upgradeAll).toMatchObject({ state: 'done', failed: null });
+      // The run that threw ran Jig: the summary keeps it.
+      expect((source.machine().upgradeAll as { upgraded: string[] }).upgraded.sort()).toEqual(['ur-one', 'ur-two']);
+      unsubscribe();
     });
 
     it("names the newest release any project's last read names, for every project", async () => {
@@ -2703,21 +2762,25 @@ describe('localSource, self-update and Upgrade all', () => {
       expect(source.machine().release).toBe('0.36.1');
     });
 
-    it('never upgrades a project disconnected while it waits its turn, and keeps the one being upgraded', async () => {
+    it('never upgrades a project disconnected while it waits its turn, and keeps the ones being upgraded', async () => {
       const { source } = fresh();
-      const one = behind('ud-one');
-      const two = behind('ud-two');
-      await source.connect(one);
-      await source.connect(two);
+      const dirs = ['one', 'two', 'three', 'four'].map((n) => behind(`ud-${n}`));
+      for (const dir of dirs) await source.connect(dir);
       await source.upgradeAll();
-      await until(() => log(one, 'upgrade --json') > 0);
+      await until(() => dirs.slice(0, 3).every((d) => log(d, 'upgrade --json') > 0));
       expect(await source.disconnect('ud-one')).toBe('upgrading');
-      // Disconnected while the first runs: its turn finds it gone.
-      expect(await source.disconnect('ud-two')).toBe(true);
-      go(one);
+      // Disconnected while the first three run: the fourth's turn finds it gone.
+      expect(await source.disconnect('ud-four')).toBe(true);
+      expect(source.machine().upgradeAll).toMatchObject({ waiting: ['ud-four'] });
+      // Its turn comes when a place frees: it is gone, and no longer waits while the others still run.
+      go(dirs[0]!);
+      await until(() => (source.machine().upgradeAll as { waiting: string[] }).waiting.length === 0);
+      expect(source.machine().upgradeAll).toMatchObject({ state: 'running', current: ['ud-two', 'ud-three'] });
+      for (const dir of dirs) go(dir);
       await ended(source);
-      expect(source.machine().upgradeAll).toMatchObject({ state: 'done', upgraded: ['ud-one'], skipped: [] });
-      expect(log(two, 'upgrade --json')).toBe(0);
+      expect(source.machine().upgradeAll).toMatchObject({ state: 'done', skipped: [] });
+      expect((source.machine().upgradeAll as { upgraded: string[] }).upgraded.sort()).toEqual(['ud-one', 'ud-three', 'ud-two']);
+      expect(log(dirs[3]!, 'upgrade --json')).toBe(0);
     });
 
     it('skips an up-to-date project and one it cannot read, and upgrades the rest', async () => {

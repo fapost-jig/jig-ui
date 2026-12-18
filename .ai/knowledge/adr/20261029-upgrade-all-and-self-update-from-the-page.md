@@ -10,7 +10,8 @@ paths:
   - server/jig/client.ts
   - web/views/WorkspaceView.vue
   - web/lib/upgrade.ts
-summary: "Upgrade all and self-update from the page: self-update only after a confirmation; Upgrade all self-updates first when a release is out, then upgrades projects one at a time in the background; refused 409 while any upgrade runs; amends adr-20261027"
+summary: "Upgrade all and self-update from the page: self-update only after a confirmation; Upgrade all self-updates first when a release is out, then upgrades projects in the background; refused 409 while any upgrade runs; amends adr-20261027. Its projects ran one at a time; adr-20261218-upgrade-all-runs-projects-side-by-side-with-each-step-by-its-name amended that to side by side, up to 3 at once"
+reviewed_at: 2026-12-18
 ---
 # The page updates this machine's Jig after a confirmation, and upgrades every project one at a time
 
@@ -44,12 +45,16 @@ checkout of the newest release tag). It prints text, not JSON.
 - **Upgrade all.** `POST /api/upgrade-all` answers `202` at once; in the server's background it
   self-updates first when any project shows `release-available` (a failure stops it before any
   project), then runs `jig upgrade` in each connected project that shows `upgrade-available`, in
-  registry order, awaiting each before the next. Unreadable and up-to-date projects are skipped.
+  registry order, awaiting each before the next. *(Amended by
+  adr-20261218-upgrade-all-runs-projects-side-by-side-with-each-step-by-its-name, 2026-12-18: up to 3 projects at once, and
+  each project's step shows beside its name; the self-update, the order of picking and the rest stand.)* Unreadable and up-to-date projects are skipped.
   There is no dry run per project: the page's confirmation lists the projects instead, and each
   card shows what its run came to — `upgrade-blocked` reasons included — as a single upgrade does.
 - **One upgrade at a time on the machine.** While a self-update or Upgrade all runs, a project's
   `upgrade`, `planUpgrade`, another self-update and another Upgrade all are refused `409 running`
-  at once, never queued; Upgrade all and a self-update are refused while any project upgrades.
+  at once, never queued; Upgrade all and a self-update are refused while any project upgrades. *(Amended by
+  adr-20261218-upgrade-all-runs-projects-side-by-side-with-each-step-by-its-name, 2026-12-18: this means that no other upgrade
+  starts while Upgrade all runs; Upgrade all's own projects run side by side, up to 3 at a time.)*
 - **State in memory, on the workspace read.** `GET /api/workspace` carries `machine: { selfUpdate,
   upgradeAll }` — running, then what it came to — kept until `DELETE /api/upgrade-all` or a restart.
   Listeners hear a change through every followed project's signal.
@@ -70,7 +75,9 @@ a terminal does.
 - Upgrade all with a dry run per project and a second confirmation each — as many clicks as doing
   them one by one; Jig refuses a blocked upgrade itself with its reasons, which the card shows.
 - Upgrades side by side — each `jig upgrade` may wait minutes for CI, but several at once compete
-  for the person's credentials prompts and make a failure hard to follow.
+  for the person's credentials prompts and make a failure hard to follow. *(Reversed by
+  adr-20261218-upgrade-all-runs-projects-side-by-side-with-each-step-by-its-name, 2026-12-18: a limit of 3 at once, and the
+  list shows each project's step.)*
 - Running self-update through the global `jig` on PATH directly — the project's Jig already finds
   and hands over to it, and only `server/jig/` runs Jig.
 

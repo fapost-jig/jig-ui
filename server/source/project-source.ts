@@ -157,16 +157,19 @@ export type SelfUpdateRun =
     };
 
 /**
- * Every connected project upgraded from the page one at a time: this machine's Jig first when a release is out, then
- * each project that shows an upgrade to make, in the order they were connected. Each project's own run is its `upgrade`.
+ * Every connected project upgraded from the page, up to a few side by side: this machine's Jig first when a release is
+ * out, then each project that shows an upgrade to make, taken in the order they were connected. Each project's own run
+ * is its `upgrade`.
  */
 export type UpgradeAllRun =
   | {
       state: 'running';
       since: string;
-      /** The project being upgraded now; `null` while this machine's Jig is updated or the projects are read. */
-      current: string | null;
-      /** The projects upgraded so far, in order. */
+      /** The projects being upgraded now; none while this machine's Jig is updated or the projects are read. */
+      current: string[];
+      /** The projects that wait for a place among those upgraded at once, in the order they were connected. */
+      waiting: string[];
+      /** The projects upgraded so far, in the order their runs ended. */
       upgraded: string[];
     }
   | {

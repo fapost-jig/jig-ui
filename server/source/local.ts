@@ -145,6 +145,12 @@ type Live = TaskSummary & { status: Task['status'] };
 const itemIn = (phases: SpecPhase[], item: string) => phases.flatMap((p) => p.items).find((i) => i.id === item);
 type Finished = TaskSummary & { status: FinishedTask['status'] };
 
+/**
+ * How many projects Upgrade all upgrades at once: each run mostly waits for CI in its own repository, but the first run on a
+ * machine may raise a Keychain dialog for git or `gh`, and each is a copy of Jig and git.
+ */
+const UPGRADE_ALL_AT_ONCE = 3;
+
 /** The writes on a finished task the page runs. */
 const FINISHED_WRITES = ['archive', 'unarchive', 'drop-item'] as const;
 
@@ -661,14 +667,20 @@ export function localSource(
     return run;
   }
 
-  /** Upgrades every connected project that shows an upgrade, one at a time, after this machine's Jig when a release is out. */
+  /**
+   * Upgrades every connected project that shows an upgrade, up to `UPGRADE_ALL_AT_ONCE` side by side, after this
+   * machine's Jig when a release is out. It ends only when every run it started has.
+   */
   async function upgradingAll(): Promise<void> {
     const upgraded: string[] = [];
     const skipped: string[] = [];
     let failed: string[] | null = null;
     const since = machine.upgradeAll?.state === 'running' ? machine.upgradeAll.since : new Date().toISOString();
-    const progress = (current: string): void => {
-      machine.upgradeAll = { state: 'running', since, current, upgraded: [...upgraded] };
+    /** The projects whose run is under way, and those that wait for a place in the pool. */
+    const running: string[] = [];
+    let waiting: string[] = [];
+    const progress = (): void => {
+      machine.upgradeAll = { state: 'running', since, current: [...running], waiting: [...waiting], upgraded: [...upgraded] };
       signalMachine();
     };
     try {
@@ -680,26 +692,57 @@ export function localSource(
         else if (run.state === 'failed') failed = run.reasons.length ? run.reasons : ['jig self-update failed.'];
       }
       if (!failed) {
-        for (const project of projects) {
-          // Picked in turn with disconnects, as a single upgrade starts: one disconnected meanwhile is never upgraded,
-          // and one marked running cannot be disconnected.
-          const entry = await oneAtATime(async () => {
-            if (!(await readProjects(configDir).catch(() => [])).some((p) => p.id === project.id)) return undefined;
-            const picked = entryOf(project);
-            const to = upgradeTo(await shown(project));
-            if (to === undefined || picked.upgrade?.state === 'running') {
-              skipped.push(project.id);
-              return undefined;
+        const todo = [...projects];
+        // Those that show an upgrade wait for a place; the others are left alone when their turn comes.
+        const wanted = new Set<string>();
+        for (const project of projects) if (upgradeTo(await shown(project)) !== undefined) wanted.add(project.id);
+        const queued = (): string[] => todo.filter((p) => wanted.has(p.id)).map((p) => p.id);
+        waiting = queued();
+        progress();
+        /** A project that is no longer in the queue, disconnected or left alone at its turn, no longer waits. */
+        const leftQueue = (): undefined => {
+          waiting = queued();
+          progress();
+          return undefined;
+        };
+        /** Takes the next project in turn until none is left; one whose run throws has ended, and the others go on. */
+        const work = async (): Promise<void> => {
+          for (let project = todo.shift(); project; project = todo.shift()) {
+            const id = project.id;
+            const picking = project;
+            try {
+              // Picked in turn with disconnects, as a single upgrade starts: one disconnected meanwhile is never upgraded,
+              // and one marked running cannot be disconnected.
+              const entry = await oneAtATime(async () => {
+                if (!(await readProjects(configDir).catch(() => [])).some((p) => p.id === id)) return leftQueue();
+                const picked = entryOf(picking);
+                const to = upgradeTo(await shown(picking));
+                if (to === undefined || picked.upgrade?.state === 'running') {
+                  skipped.push(id);
+                  return leftQueue();
+                }
+                running.push(id);
+                waiting = queued();
+                progress();
+                picked.upgrade = { state: 'running', since: new Date().toISOString(), to };
+                signalUpgrade(picked);
+                return picked;
+              });
+              if (!entry) continue;
+              try {
+                await upgrading(entry);
+              } finally {
+                // Jig ran in it, whatever came after: the summary keeps it, and its card says what it came to.
+                upgraded.push(id);
+                running.splice(running.indexOf(id), 1);
+                progress();
+              }
+            } catch {
+              // This run is over, as far as Upgrade all goes: what it came to is on the project's card.
             }
-            progress(project.id);
-            picked.upgrade = { state: 'running', since: new Date().toISOString(), to };
-            signalUpgrade(picked);
-            return picked;
-          });
-          if (!entry) continue;
-          await upgrading(entry);
-          upgraded.push(project.id);
-        }
+          }
+        };
+        await Promise.allSettled(Array.from({ length: Math.min(UPGRADE_ALL_AT_ONCE, todo.length) }, work));
       }
     } finally {
       machine.upgradeAll = { state: 'done', at: new Date().toISOString(), upgraded, skipped, failed };
@@ -1533,7 +1576,7 @@ export function localSource(
     upgradeAll() {
       return oneAtATime(async () => {
         if (anyRunning()) return { state: 'refused', code: 'running' } as const;
-        machine.upgradeAll = { state: 'running', since: new Date().toISOString(), current: null, upgraded: [] };
+        machine.upgradeAll = { state: 'running', since: new Date().toISOString(), current: [], waiting: [], upgraded: [] };
         signalMachine();
         void upgradingAll().catch(() => undefined); // its `finally` has kept what it came to
         return { state: 'started' } as const;

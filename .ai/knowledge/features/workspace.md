@@ -22,7 +22,7 @@ paths:
   - web/components/StagingWork.vue
   - web/lib/staging.ts
 summary: "The workspace page: a list of the connected projects with search and the chosen one's card — Jig's attention items, the mark and count of projects whose Jig is older than the machine's, their upgrade from the card — and Find projects, which lists the Jig projects in a folder not connected yet"
-reviewed_at: 2026-12-16
+reviewed_at: 2026-12-18
 ---
 # Workspace — every connected project on one page
 
@@ -77,9 +77,14 @@ dry run — the reasons it would not start, or the steps by hand and **Upgrade**
 result, worded by `web/lib/upgrade.ts`, are a toast that stays when the run needs a look, until closed, which is the Dismiss; its **Steps** open a
 dialog with the steps by hand and a request to copy for the person's agent (adr-20261027-upgrading-a-project-runs-in-the-background,
 adr-20261126-every-press-reports-in-a-toast).
-While Upgrade all runs, the line above the projects gives way to its progress — the project it is on, *n of N*, a bar
-(`upgradeAllProgress`) — and the project being upgraded spins in the list (`upgradingNow`). A card whose **Upgrade…** or
-**Check merge** a run of the machine holds (`machineBusy`) says which run it waits for in their place (`heldLine`).
+While Upgrade all runs, the line above the projects gives way to its progress — the projects it is on, how many wait and how
+many are done, a bar (`upgradeAllProgress`). Up to 3 projects are upgraded at once, the rest wait their turn. Beside each
+project's name the list shows where its upgrade stands (`upgradeStep`, drawn by `ProjectMark`, in the header's dropdown too): queued,
+upgrading (a spinner), PR (the pull request waits for a merge), merged (not brought here yet), needs you, failed, ✓ — the
+sentence on hover. The steps that wait for the person are amber; the words of needs you, failed and ✓ are the card's own
+(`upgradeResult`). The mark shows for an upgrade started from a card too, and goes the way its result does: closing the
+toast, or Check merge finishing the upgrade. A card whose **Upgrade…** or **Check merge** a run of the machine holds
+(`machineBusy`) says which run it waits for in their place (`heldLine`).
 
 ## Why
 
@@ -126,7 +131,9 @@ version in the header and one count are quicker to scan than an item inside each
 - `release-available` (the machine's own Jig is outdated) is not a project mark: it is about the
   machine, not a project.
 - One project at a time at first (the maintainer, 2026-10-27); Upgrade all came later,
-  adr-20261029-upgrade-all-and-self-update-from-the-page.
+  adr-20261029-upgrade-all-and-self-update-from-the-page, and runs up to 3 projects side by side since 2026-12-18
+  (adr-20261218-upgrade-all-runs-projects-side-by-side-with-each-step-by-its-name). The step of each project's upgrade is a mark
+  beside its name, not a toast per project: the toasts report presses, the mark is the project's state, as the count of items is.
 - A held card says why and Upgrade all shows its progress (the maintainer, task `upgrade-held-line`, 2026-12-16): a
   button that was simply gone read as a fault, and the only sign of the run was a toast. Upgrade all's run records only what
   it has done, so *N* is that plus the projects the page reads as still having an upgrade to make — no change to the run's
