@@ -663,7 +663,8 @@ const TaskRow = z
     autopilot: z
       .object({ state: text, mode: maybe, stage: maybe, stage_at: maybe, stop_reason: maybe, stop_at: maybe, phase: maybe })
       .nullable(),
-    pull_request: z.object({ url: text, state: maybe, ci: maybe, fetched_at: maybe }).nullable(),
+    /** `mergeable` from Jig's forge cache (`clean`, `conflicting`…), absent from an older Jig. */
+    pull_request: z.object({ url: text, state: maybe, ci: maybe, fetched_at: maybe, mergeable: maybe.optional() }).nullable(),
     housekeeping_flags: z.array(text),
     actions: z.array(TaskAction),
     /**
@@ -724,7 +725,7 @@ const TaskRow = z
         pr &&
         (promoted
           ? { url: pr.url, state: null, ci: null, fetchedAt: null }
-          : { url: pr.url, state: pr.state, ci: pr.ci, fetchedAt: pr.fetched_at }),
+          : { url: pr.url, state: pr.state, ci: pr.ci, fetchedAt: pr.fetched_at, mergeable: pr.mergeable }),
       housekeepingFlags: t.housekeeping_flags,
       actions: t.actions.filter((a) => ACTIONS.has(a.id)),
       /** Jig's staging flow, named once: only there are `staging` and `parked` given, `null` or not, and from 0.46.0 `promotion`. */

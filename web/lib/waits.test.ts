@@ -226,6 +226,36 @@ describe('waits', () => {
       { autopilot: 'on', stage: 'review', pullRequest: pr('open', 'green') },
       { text: 'Autopilot · review', tone: 'quiet', icon: 'bot' },
     ],
+    [
+      'a run at its last stage before the ship says the stage',
+      { autopilot: 'on', stage: 'consolidate' },
+      { text: 'Autopilot · consolidate', tone: 'quiet', icon: 'bot' },
+    ],
+    [
+      'a run whose ship just opened its pull request waits for CI',
+      { autopilot: 'on', stage: 'consolidate', pullRequest: pr('open', null) },
+      { text: 'Autopilot · waits for CI', tone: 'quiet', icon: 'bot' },
+    ],
+    [
+      'a run with its pull request open says its CI',
+      { autopilot: 'on', stage: 'consolidate', pullRequest: pr('open', 'pending') },
+      { text: 'Autopilot · CI pending', tone: 'quiet', icon: 'bot' },
+    ],
+    [
+      'a run with its pull request red and in conflict with its base says both',
+      { autopilot: 'on', stage: 'consolidate', pullRequest: { ...pr('open', 'red'), mergeable: 'conflicting' } },
+      { text: 'Autopilot · CI red, conflicting', tone: 'bad', icon: 'bot' },
+    ],
+    [
+      'a run with its pull request in a project without CI',
+      { autopilot: 'on', stage: 'consolidate', pullRequest: { ...pr('open', 'none'), mergeable: 'clean' } },
+      { text: 'Autopilot · pull request open', tone: 'quiet', icon: 'bot' },
+    ],
+    [
+      'a run whose pull request merged before Jig closed the task',
+      { autopilot: 'on', stage: 'consolidate', pullRequest: pr('merged', 'green') },
+      { text: 'Autopilot · pull request merged', tone: 'good', icon: 'bot' },
+    ],
     ['a stage of a run that is not on is not said', { stage: 'implement' }, undefined],
     ['a task waiting for one item', { waitsFor: ['task:a'] }, { text: 'Waits for', tone: 'quiet', icon: 'wait', ref: 'task:a', more: 0 }],
     [
