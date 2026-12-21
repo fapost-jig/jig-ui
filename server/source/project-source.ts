@@ -339,6 +339,8 @@ export interface Task {
     state: string | null;
     ci: string | null;
     fetchedAt: string | null;
+    /** Whether the forge can merge it as Jig last heard (`clean`, `conflicting`…); absent from an older Jig. */
+    mergeable?: string | null;
   } | null;
   /** 0, the most urgent, to 5, from Jig's queue; `null` unset or not queued. */
   priority: number | null;

@@ -48,6 +48,10 @@ export function waits(task: Omit<Task, 'resumesTo'>):
     };
   }
   if (task.staging === 'on') return { text: 'On staging', tone: 'quiet', icon: 'staging' };
+  // A run's last stage stays `consolidate` from the knowledge decision through the ship to the merge: once its pull
+  // request is open, what the run waits for is the pull request's.
+  if (task.autopilot === 'on' && task.stage === 'consolidate' && pr)
+    return { text: `Autopilot · ${shipped(pr)}`, tone: tone(pr), icon: 'bot' };
   // A run at work says where it is; its pull request is on the card's footer.
   if (task.autopilot === 'on') return { text: task.stage ? `Autopilot · ${task.stage}` : 'On autopilot', tone: 'quiet', icon: 'bot' };
   if (pr) return { text: `Pull request ${pr.state ?? 'opened'}${ci(pr)}`, tone: tone(pr), icon: 'pull', url: link(pr.url) };
@@ -62,6 +66,16 @@ type Pull = {
 
 /** Jig's CI is green, red, pending or none (its housekeeping); `none` is not said. */
 const ci = (p: Pull): string => (p.ci && p.ci !== 'none' ? `, CI ${p.ci}` : '');
+
+/**
+ * Where a run's shipped pull request stands: its CI — `null` until Jig's housekeeping first hears it, `none` where the
+ * project has none — and a conflict with its base, which no CI run clears.
+ */
+function shipped(p: Pull & { mergeable?: string | null }): string {
+  if (p.state && p.state !== 'open') return `pull request ${p.state}`;
+  const said = p.ci === null ? 'waits for CI' : p.ci === 'none' ? 'pull request open' : `CI ${p.ci}`;
+  return p.mergeable === 'conflicting' ? `${said}, conflicting` : said;
+}
 
 /** A merge is good whatever CI said. */
 const tone = (p: Pull): Tone => (p.ci === 'red' ? 'bad' : p.ci === 'green' || p.state === 'merged' ? 'good' : 'quiet');

@@ -515,7 +515,9 @@ describe('readTasks', () => {
       state: 'open',
       ci: 'green',
       fetchedAt: '2026-11-17T12:00:00Z',
+      mergeable: 'mergeable',
     });
+    expect(by['rev-unknown']?.pullRequest?.mergeable).toBeNull();
     expect(by['on-stg']?.parked).toEqual({ reason: 'signal', hint: null, review: null });
     expect([by['promo']?.staging, by['promo']?.parked, by['promo']?.promotion]).toEqual([
       'on',
