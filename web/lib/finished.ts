@@ -1,7 +1,7 @@
 import { type Finished, link } from '../api';
 import type { Tone } from './tones';
 
-/** A closed, abandoned or archived task as its list carries it, while Jig keeps its workspace. */
+/** A closed, abandoned or archived task as its list carries it, from its workspace or, once that is gone, from Jig's journal. */
 export type FinishedTask = Extract<Finished, { state: 'ready' }>['tasks'][number];
 
 /**
@@ -25,6 +25,17 @@ export function finished(task: FinishedTask): {
   };
 }
 
+/**
+ * What stands for the goal of a task whose workspace is gone: when it was filed, and whether Jig's trash still has its
+ * documents. None while Jig keeps the workspace.
+ */
+export function goneLine(task: FinishedTask): string | undefined {
+  if (!task.gone) return undefined;
+  const { trash } = task.gone;
+  const where = !trash ? "moved to Jig's trash" : trash.over ? 'Jig no longer keeps its documents' : `in Jig's trash until ${trash.day}`;
+  return task.createdAt ? `Filed ${task.createdAt} · ${where}` : where.replace(/^[im]/, (c) => c.toUpperCase());
+}
+
 /** What a finished task's menu offers, in the order it lists them, as Jig offers them. */
 export const FINISHED_WRITES = [
   { write: 'unarchive', label: 'Bring back' },
@@ -38,7 +49,9 @@ export const latestFirst = (tasks: FinishedTask[]): FinishedTask[] =>
 
 /** Why there is no list of finished tasks to show, for a person; none when there is one. The board's own read is apart from this. */
 export function noFinished(read: Finished): string | undefined {
-  if (read.state === 'ready') return read.tasks.length === 0 ? 'Jig keeps no finished tasks in this project now.' : undefined;
+  if (read.state === 'ready') {
+    return read.tasks.length === 0 && read.older !== 'unread' ? 'Jig lists no finished tasks in this project now.' : undefined;
+  }
   if (read.state === 'unsupported') return `Jig ${read.minimum} or later in the project lists the finished tasks.`;
   if (read.state === 'incompatible') return `Jig ${read.jigVersion} lists the finished tasks in a form this Jig UI does not read.`;
   if (read.state === 'unreadable') {
@@ -54,8 +67,12 @@ export type Settled = {
   held: boolean;
 };
 
-/** What the finished list shows once a read lands: one torn read over a good list is held, the next one in a row is believed. */
+/**
+ * What the finished list shows once a read lands: one torn read over a good list is held, the next one in a row is
+ * believed. One without the older tasks is torn too, over a list that has them.
+ */
 export function settleFinished(shown: Finished | undefined, read: Finished, held: boolean): Settled {
-  const torn = read.state === 'unreadable' || read.state === 'incompatible';
+  const lost = read.state === 'ready' && read.older === 'unread' && shown?.state === 'ready' && shown.older === 'listed';
+  const torn = lost || read.state === 'unreadable' || read.state === 'incompatible';
   return torn && shown?.state === 'ready' && !held ? { shown, held: true } : { shown: read, held: false };
 }

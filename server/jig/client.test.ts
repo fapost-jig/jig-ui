@@ -32,6 +32,9 @@ import {
   readArtifact,
   readArtifacts,
   readFinishedTasks,
+  readPastTasks,
+  readPastTasksInTurn,
+  trashedUntil,
   readKnowledge,
   readKnowledgeText,
   readMachineJig,
@@ -153,6 +156,83 @@ describe('readFinishedTasks', () => {
   it('refuses as a whole when either status is refused', async () => {
     const refused = readFileSync(fixture('refusal.json'), 'utf8');
     await expect(readFinishedTasks(finishedJig('finished-refused', closed, refused))).rejects.toEqual(refusal('usage'));
+  });
+});
+
+describe('readPastTasks', () => {
+  // metrics.json is what Jig 1.4.0 printed in a scratch repository: two closed tasks housekeeping moved to trash, one
+  // abandoned task it still keeps.
+  it("reads the closed tasks Jig's journal keeps and whose workspace is gone, from `jig metrics --json`", async () => {
+    const dir = logging('past', 'metrics.json');
+    expect(await readPastTasks(dir)).toEqual([
+      {
+        id: 'checkout-totals',
+        status: 'consolidated',
+        class: 'T1',
+        createdAt: '2026-12-24',
+        closedAt: '2026-12-24',
+        prUrl: 'https://github.com/example/shop/pull/12',
+      },
+      { id: 'drop-legacy-api', status: 'consolidated', class: 'T1', createdAt: '2026-12-24', closedAt: '2026-12-24', prUrl: null },
+    ]);
+    expect(args(dir)).toEqual(['metrics', '--json']);
+  });
+
+  it('reads what a journal line does not know as `null`, and leaves out a task that has not ended', async () => {
+    const unknown = { class: null, status: null, created: null, closed: null, pr_url: null };
+    const data = changed('metrics.json', (d) => {
+      d.tasks = [
+        { ...unknown, task: 'bare', live: false, status: 'abandoned' },
+        { ...unknown, task: 'open', live: false, status: 'active' },
+        { ...unknown, task: 'unsaid', live: false },
+      ];
+    });
+    expect(await readPastTasks(answering(`case-${cases++}`, data))).toEqual([
+      { id: 'bare', status: 'abandoned', class: null, createdAt: null, closedAt: null, prUrl: null },
+    ]);
+  });
+
+  it('refuses another shape, and passes on Jig’s refusal', async () => {
+    const other = changed('metrics.json', (d) => (d.tasks = 'none'));
+    await expect(readPastTasks(answering(`case-${cases++}`, other))).rejects.toBeInstanceOf(JigShapeError);
+    // A field Jig dropped is another shape, never a list with its tasks missing.
+    const dropped = changed('metrics.json', (d) => d.tasks.forEach((t: Record<string, unknown>) => delete t.status));
+    await expect(readPastTasks(answering(`case-${cases++}`, dropped))).rejects.toBeInstanceOf(JigShapeError);
+    await expect(readPastTasks(answering(`case-${cases++}`, 'refusal.json', 1))).rejects.toEqual(refusal('usage'));
+  });
+
+  it('runs no Jig for a background read no longer wanted once its turn comes', async () => {
+    const dir = logging('past-unwanted', 'metrics.json');
+    expect(await readPastTasksInTurn(dir, () => false)).toBeNull();
+    expect(existsSync(join(dir, 'args.log'))).toBe(false);
+    expect(await readPastTasksInTurn(dir, () => true)).toHaveLength(2);
+  });
+});
+
+describe('trashedUntil', () => {
+  // Jig deletes a trash day when its age in whole days is greater than the ttl, so the day `closed + ttl` is the last.
+  it('names the last day of the trash, and says once it has passed', () => {
+    expect(trashedUntil('2026-12-22', '7d', new Date(2026, 11, 22, 9))).toEqual({ day: '2026-12-29', over: false });
+    expect(trashedUntil('2026-12-22', '7d', new Date(2026, 11, 29, 23, 59))).toEqual({ day: '2026-12-29', over: false });
+    expect(trashedUntil('2026-12-22', '7d', new Date(2026, 11, 30, 0, 0))).toEqual({ day: '2026-12-29', over: true });
+    expect(trashedUntil('2026-12-30', '7d', new Date(2027, 0, 6, 12))).toEqual({ day: '2027-01-06', over: false });
+  });
+
+  it('counts a ttl in hours, minutes, seconds or a bare number as Jig does, in whole days', () => {
+    const now = new Date(2026, 11, 22, 9);
+    expect(trashedUntil('2026-12-22', '47h', now)).toEqual({ day: '2026-12-23', over: false });
+    expect(trashedUntil('2026-12-22', '1440m', now)).toEqual({ day: '2026-12-23', over: false });
+    expect(trashedUntil('2026-12-22', '172800s', now)).toEqual({ day: '2026-12-24', over: false });
+    expect(trashedUntil('2026-12-22', '3', now)).toEqual({ day: '2026-12-25', over: false });
+    expect(trashedUntil('2026-12-22', '12h', now)).toEqual({ day: '2026-12-22', over: false });
+  });
+
+  it('says nothing for a ttl or a day it does not know', () => {
+    const now = new Date(2026, 11, 22, 9);
+    expect(trashedUntil('2026-12-22', null, now)).toBeNull();
+    expect(trashedUntil('2026-12-22', 'soon', now)).toBeNull();
+    expect(trashedUntil(null, '7d', now)).toBeNull();
+    expect(trashedUntil('yesterday', '7d', now)).toBeNull();
   });
 });
 
@@ -444,6 +524,15 @@ describe('readTasks', () => {
     // Jig 0.37.0 hides the archived ones too, and says how many of the hidden they are.
     const since = changed('task-list.json', (d) => ((d.hidden = 4), (d.archived = 1)));
     expect(await readTasks(answering(`case-${cases++}`, since))).toMatchObject({ finished: 3 });
+  });
+
+  it('reads when housekeeping last ran, `null` where Jig has no run or says nothing', async () => {
+    const run = changed('task-list.json', (d) => (d.housekeeping = { ran_at: '2026-12-24T11:00:55Z', forge: null }));
+    expect(await readTasks(answering(`case-${cases++}`, run))).toMatchObject({ housekeepingRanAt: '2026-12-24T11:00:55Z' });
+    const never = changed('task-list.json', (d) => (d.housekeeping = null));
+    expect(await readTasks(answering(`case-${cases++}`, never))).toMatchObject({ housekeepingRanAt: null });
+    const unsaid = changed('task-list.json', (d) => delete d.housekeeping);
+    expect(await readTasks(answering(`case-${cases++}`, unsaid))).toMatchObject({ housekeepingRanAt: null });
   });
 
   it('reads a pause asked of a task and the actions to ask and take it back', async () => {

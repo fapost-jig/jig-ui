@@ -103,6 +103,8 @@ function project(
     /** What `task artifacts` (once no file `hold-artifacts` is in the project) and `task artifact read` print: an envelope's `data`, or a refusal's code. */
     artifacts?: unknown;
     artifact?: unknown;
+    /** What `metrics --json` prints once no file `hold-metrics` is in the project: an envelope's `data`, or a refusal's code. */
+    past?: unknown;
     /** What `spec read` prints: an envelope's `data`, or a refusal's code. */
     specText?: unknown;
     /** What `config keys` prints: an envelope's `data`, or a whole envelope as a string. */
@@ -171,6 +173,7 @@ function project(
       ? JSON.stringify({ schema: 1, revision: 9, generated_at: 'x', error: { code: data, message: 'refused' } })
       : envelope(data);
   writeFileSync(join(dir, 'abandoned.json'), answer(answers.abandoned ?? listed.abandoned));
+  writeFileSync(join(dir, 'metrics.json'), answer(answers.past ?? { tasks: [] }));
   writeFileSync(join(dir, 'artifacts.json'), answer(answers.artifacts ?? { task: 'x', artifacts: [] }));
   writeFileSync(
     join(dir, 'settings.json'),
@@ -211,7 +214,8 @@ echo "$*" >> calls.log
 case "$*" in
   --version) echo "jig ${version}" ;;
   "status --json") cat status.json; exit ${refused ? 1 : 0} ;;
-  "task list --json") cat tasks.json ;;
+  "task list --json") while [ -f hold-list ]; do sleep 0.05; done; cat tasks.json ;;
+  "metrics --json") while [ -f hold-metrics ]; do sleep 0.05; done; cat metrics.json; : > metrics-done; if grep -q '"error"' metrics.json; then exit 1; fi ;;
   "task list --status consolidated --json") cat consolidated.json ;;
   "task list --status archived --json") cat archived.json ;;
   "task list --status abandoned --json") while [ -f hold-finished ]; do sleep 0.05; done; cat abandoned.json; if grep -q '"error"' abandoned.json; then exit 1; fi ;;
@@ -839,8 +843,10 @@ describe('localSource', () => {
         expect.objectContaining({ id: 'd', status: 'ready' }),
       ],
     });
+    const kept = { class: 'T2', createdAt: '2026-10-17', gone: null };
     expect(await source.finished('busy')).toEqual({
       state: 'ready',
+      older: 'none',
       tasks: [
         {
           id: 'closed',
@@ -849,9 +855,10 @@ describe('localSource', () => {
           updatedAt: '2026-10-24',
           pullRequest: { url: 'https://github.com/o/r/pull/9', state: 'merged' },
           offers: [],
+          ...kept,
         },
-        { id: 'dropped', status: 'abandoned', goal: null, updatedAt: '2026-10-17', pullRequest: null, offers: [] },
-        { id: 'put-away', status: 'archived', goal: null, updatedAt: '2026-10-17', pullRequest: null, offers: [] },
+        { id: 'dropped', status: 'abandoned', goal: null, updatedAt: '2026-10-17', pullRequest: null, offers: [], ...kept },
+        { id: 'put-away', status: 'archived', goal: null, updatedAt: '2026-10-17', pullRequest: null, offers: [], ...kept },
       ],
       revision: 7,
     });
@@ -991,13 +998,15 @@ describe('localSource, the finished tasks', () => {
       tasks: { tasks: [...rows, task('put-away', 'archived')], hidden: 0, housekeeping: null },
     });
     await source.connect(dir);
+    const kept = { class: 'T2', createdAt: '2026-10-17', updatedAt: '2026-10-17', pullRequest: null, offers: [], gone: null };
     expect(await source.finished('finished-read')).toEqual({
       state: 'ready',
+      older: 'none',
       tasks: [
-        { id: 'closed', status: 'consolidated', goal: 'Goal of closed', updatedAt: '2026-10-17', pullRequest: null, offers: [] },
-        { id: 'dropped', status: 'abandoned', goal: null, updatedAt: '2026-10-17', pullRequest: null, offers: [] },
-        { id: 'put-away', status: 'archived', goal: 'Goal of put-away', updatedAt: '2026-10-17', pullRequest: null, offers: [] },
-        { id: 'zed', status: 'consolidated', goal: 'Goal of zed', updatedAt: '2026-10-17', pullRequest: null, offers: [] },
+        { id: 'closed', status: 'consolidated', goal: 'Goal of closed', ...kept },
+        { id: 'dropped', status: 'abandoned', goal: null, ...kept },
+        { id: 'put-away', status: 'archived', goal: 'Goal of put-away', ...kept },
+        { id: 'zed', status: 'consolidated', goal: 'Goal of zed', ...kept },
       ],
       revision: 7,
     });
@@ -1012,7 +1021,7 @@ describe('localSource, the finished tasks', () => {
 
   it('answers an empty list when Jig keeps none, and knows no project it does not have', async () => {
     await source.connect(project('finished-none', '0.48.0'));
-    expect(await source.finished('finished-none')).toEqual({ state: 'ready', tasks: [], revision: 7 });
+    expect(await source.finished('finished-none')).toEqual({ state: 'ready', tasks: [], older: 'none', revision: 7 });
     expect(await source.finished('nobody')).toBeUndefined();
   });
 
@@ -2453,7 +2462,7 @@ describe('localSource, upgrading a project', () => {
     await delay(300);
     expect(upgrades()).toBe(held);
     rmSync(join(dir, 'hold-finished'));
-    expect(await listing).toEqual({ state: 'ready', tasks: [], revision: 7 });
+    expect(await listing).toEqual({ state: 'ready', tasks: [], older: 'none', revision: 7 });
     await until(() => upgrades() > held);
     writeFileSync(join(dir, 'go'), '');
     await ended('behind-documents');
@@ -3943,6 +3952,296 @@ describe('localSource, keeping pull request facts current', () => {
       expect(wanted(view({ jigVersion: '1.0.9' }), open)).toBe(false);
       expect(wanted({ state: 'unreadable' }, { state: 'unreadable' })).toBe(false);
       expect(wanted(view(), open, true)).toBe(false);
+    });
+  });
+});
+
+describe("localSource, the tasks Jig's journal keeps", () => {
+  const config = join(root, 'past-config');
+  const source = localSource(config, { quietMs: 30, maxWaitMs: 200 });
+  const day = (from: Date, add = 0) => {
+    const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + add);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const today = day(new Date());
+  const past = (id: string, more: Record<string, unknown> = {}) => ({
+    task: id,
+    live: false,
+    class: 'T1',
+    status: 'consolidated',
+    created: '2026-01-01',
+    closed: '2026-01-02',
+    pr_url: null,
+    ...more,
+  });
+  const ttl = {
+    keys: [
+      {
+        key: 'housekeeping.trash_ttl',
+        value: '7d',
+        set: false,
+        source: 'default',
+        scope: 'local',
+        kind: 'duration',
+        allowed: null,
+        default: '7d',
+        description: 'How long trashed workspaces are kept.',
+        secret: false,
+      },
+    ],
+  };
+  const listed = (ranAt: string | null, tasks = [task('a', 'active'), task('zed', 'consolidated')]) => ({
+    tasks,
+    hidden: 0,
+    housekeeping: ranAt === null ? null : { ran_at: ranAt, forge: null },
+  });
+  // `old` is on the board again and `held` still has its workspace; `zed`, kept by Jig, is the journal's `live` one.
+  const journal = { tasks: [past('gone'), past('old'), past('zed', { live: true }), past('held', { live: true })] };
+  const metrics = (dir: string) => calls(dir).filter((c) => c === 'metrics --json').length;
+  const count = async (id: string) => {
+    const read = await source.tasks(id);
+    return read?.state === 'ready' ? read.finishedCount : read?.state;
+  };
+  /** Waits for the background read to have landed in the project's count. */
+  const counted = async (id: string, n: number) => {
+    for (let waited = 0; (await count(id)) !== n && waited < 4_000; waited += 25) await delay(25);
+    expect(await count(id)).toBe(n);
+  };
+  const rewrite = (dir: string, file: string, data: unknown) => writeFileSync(join(dir, file), envelope(data));
+
+  it('lists them with those Jig keeps, each once, the workspace winning, with no write offered', async () => {
+    const dir = project('past-list', '1.1.0', {
+      tasks: listed(null),
+      settings: ttl,
+      past: {
+        tasks: [
+          past('gone', { closed: today, pr_url: 'https://github.com/o/r/pull/4' }),
+          past('old', { class: null, status: 'abandoned', created: null }),
+          past('zed'),
+          past('held', { live: true }),
+        ],
+      },
+    });
+    await source.connect(dir);
+    const read = await source.finished('past-list');
+    expect(read).toEqual({
+      state: 'ready',
+      older: 'listed',
+      revision: 7,
+      tasks: [
+        {
+          id: 'gone',
+          status: 'consolidated',
+          class: 'T1',
+          createdAt: '2026-01-01',
+          goal: null,
+          updatedAt: today,
+          pullRequest: { url: 'https://github.com/o/r/pull/4', state: null },
+          offers: [],
+          gone: { trash: { day: day(new Date(), 7), over: false } },
+        },
+        {
+          id: 'old',
+          status: 'abandoned',
+          class: null,
+          createdAt: null,
+          goal: null,
+          updatedAt: '2026-01-02',
+          pullRequest: null,
+          offers: [],
+          gone: { trash: { day: '2026-01-09', over: true } },
+        },
+        {
+          id: 'zed',
+          status: 'consolidated',
+          class: 'T2',
+          createdAt: '2026-10-17',
+          goal: 'Goal of zed',
+          updatedAt: '2026-10-17',
+          pullRequest: null,
+          offers: [],
+          gone: null,
+        },
+      ],
+    });
+    for (const write of ['archive', 'unarchive', 'drop-item'] as const) {
+      expect(await source.act('past-list', 'gone', write, null, 7)).toEqual({ state: 'refused', code: 'not-found' });
+    }
+    expect(calls(dir).filter((c) => /^(task (archive|unarchive)|spec drop) /.test(c))).toEqual([]);
+  });
+
+  it('names no day of the trash when Jig will not say how long it keeps it', async () => {
+    const dir = project('past-ttl', '1.1.0', { past: { tasks: [past('gone', { closed: today })] }, settings: 'not json' });
+    await source.connect(dir);
+    expect(await source.finished('past-ttl')).toMatchObject({ older: 'listed', tasks: [{ gone: { trash: null } }] });
+  });
+
+  it('counts them beside those Jig keeps, each once, without making the board wait', async () => {
+    const dir = project('past-count', '1.1.0', {
+      tasks: listed('r1', [task('a', 'active'), task('old', 'active'), task('zed', 'consolidated')]),
+      past: journal,
+    });
+    writeFileSync(join(dir, 'hold-metrics'), '');
+    await source.connect(dir);
+    // The board and the workspace answer while Jig still reads its journal.
+    expect(await count('past-count')).toBe(1);
+    expect(await source.project('past-count')).toMatchObject({ state: 'ready' });
+    const changes: Change[] = [];
+    const stop = source.subscribe((change) => changes.push(change));
+    await until(() => metrics(dir) > 0);
+    expect(await count('past-count')).toBe(1);
+    changes.length = 0;
+    rmSync(join(dir, 'hold-metrics'));
+    // `zed`, which Jig keeps, and `gone`: not `old`, on the board again, nor the ones that still have a workspace.
+    await counted('past-count', 2);
+    await until(() => changes.some((c) => c.id === 'past-count'));
+    expect(changes).toContainEqual({ id: 'past-count', revision: 7 });
+    stop();
+  });
+
+  it("reads the journal once for each of housekeeping's runs, and again when a workspace goes", async () => {
+    const dir = project('past-once', '1.1.0', { tasks: listed('r1'), past: { tasks: [past('gone')] } });
+    await source.connect(dir);
+    await counted('past-once', 2);
+    await source.readAgain('past-once');
+    await source.readAgain('past-once');
+    rewrite(dir, 'metrics.json', { tasks: [past('gone'), past('more')] });
+    rewrite(dir, 'tasks.json', lists(listed('r2')).live);
+    await source.readAgain('past-once');
+    await counted('past-once', 3);
+    expect(metrics(dir)).toBe(2);
+    // The same run, one workspace fewer: housekeeping writes its time before it moves them.
+    rewrite(dir, 'metrics.json', { tasks: [past('gone'), past('more'), past('zed')] });
+    rewrite(dir, 'tasks.json', lists(listed('r2', [task('a', 'active')])).live);
+    await source.readAgain('past-once');
+    for (let waited = 0; metrics(dir) < 3 && waited < 4_000; waited += 25) await delay(25);
+    await counted('past-once', 3);
+    expect(metrics(dir)).toBe(3);
+  });
+
+  it.each([
+    ['refused', 'failed'],
+    ['of another shape', { tasks: 'none' }],
+  ])('keeps the list and the count as they were over a journal read %s, and asks again at the next read', async (name, answered) => {
+    const id = `past-${name.replaceAll(' ', '-')}`;
+    const dir = project(id, '1.1.0', { tasks: listed('r1'), past: answered });
+    await source.connect(dir);
+    expect(await source.finished(id)).toMatchObject({ state: 'ready', older: 'unread', tasks: [{ id: 'zed' }] });
+    expect(await count(id)).toBe(1);
+    expect(await source.project(id)).toMatchObject({ state: 'ready' });
+    const before = metrics(dir);
+    rewrite(dir, 'metrics.json', { tasks: [past('gone')] });
+    for (let waited = 0; (await count(id)) !== 2 && waited < 4_000; waited += 100) {
+      await source.readAgain(id);
+      await delay(100);
+    }
+    expect(await count(id)).toBe(2);
+    expect(metrics(dir)).toBeGreaterThan(before);
+  });
+
+  it('keeps the ids it read over a later journal read that fails', async () => {
+    const dir = project('past-keeps', '1.1.0', { tasks: listed('r1'), past: { tasks: [past('gone')] } });
+    await source.connect(dir);
+    await counted('past-keeps', 2);
+    writeFileSync(join(dir, 'metrics.json'), 'torn');
+    rewrite(dir, 'tasks.json', lists(listed('r2')).live);
+    await source.readAgain('past-keeps');
+    for (let waited = 0; metrics(dir) < 2 && waited < 4_000; waited += 25) await delay(25);
+    expect(await count('past-keeps')).toBe(2);
+  });
+
+  it('runs no `metrics` in a project whose Jig has no journal, and lists it as before', async () => {
+    const dir = project('past-older', '1.0.0', { tasks: listed('r1'), past: { tasks: [past('gone')] } });
+    await source.connect(dir);
+    expect(await source.finished('past-older')).toMatchObject({ state: 'ready', older: 'none', tasks: [{ id: 'zed' }] });
+    await source.readAgain('past-older');
+    expect(await count('past-older')).toBe(1);
+    expect(metrics(dir)).toBe(0);
+  });
+
+  it('forgets a project disconnected while its journal is read', async () => {
+    const dir = project('past-gone', '1.1.0', { tasks: listed('r1'), past: { tasks: [past('gone')] } });
+    writeFileSync(join(dir, 'hold-metrics'), '');
+    await source.connect(dir);
+    const changes: Change[] = [];
+    const stop = source.subscribe((change) => changes.push(change));
+    await source.tasks('past-gone');
+    await until(() => metrics(dir) > 0);
+    expect(metrics(dir)).toBe(1);
+    await source.disconnect('past-gone');
+    changes.length = 0;
+    rmSync(join(dir, 'hold-metrics'));
+    await until(() => existsSync(join(dir, 'metrics-done')));
+    expect(existsSync(join(dir, 'metrics-done'))).toBe(true);
+    // Nothing is left to wait for: a moment for the answer to be taken in, so a signal from it would be heard.
+    await delay(300);
+    expect(changes.filter((c) => c.id === 'past-gone')).toEqual([]);
+    stop();
+  });
+
+  describe('while the project upgrades', () => {
+    const item = {
+      kind: 'upgrade-available',
+      subject: { type: 'project', id: 'x' },
+      tasks: [],
+      title: 'Jig can be upgraded',
+      detail: null,
+      todo: 'jig upgrade',
+      url: null,
+      versions: { from: '1.1.0', to: '1.4.0' },
+    };
+    const behind = (id: string) =>
+      project(id, '1.1.0', {
+        status: { attention: [item], housekeeping: null },
+        tasks: listed('r1'),
+        past: { tasks: [past('gone')] },
+        upgrade: 'torn',
+      });
+    const upgrades = (dir: string) => calls(dir).filter((c) => c === 'upgrade --json').length;
+    const done = async (id: string) => {
+      for (let waited = 0; waited < 4_000; waited += 25) {
+        const run = await source.project(id);
+        if (run && 'upgrade' in run && run.upgrade?.state !== 'running') return;
+        await delay(25);
+      }
+    };
+
+    it('starts the upgrade only once a journal read under way has ended', async () => {
+      const dir = behind('past-upgrade-after');
+      writeFileSync(join(dir, 'hold-metrics'), '');
+      await source.connect(dir);
+      await source.tasks('past-upgrade-after');
+      await until(() => metrics(dir) > 0);
+      expect(await source.upgrade('past-upgrade-after')).toEqual({ state: 'started' });
+      await delay(300);
+      expect(upgrades(dir)).toBe(0);
+      rmSync(join(dir, 'hold-metrics'));
+      await until(() => upgrades(dir) > 0);
+      expect(upgrades(dir)).toBe(1);
+      writeFileSync(join(dir, 'go'), '');
+      await done('past-upgrade-after');
+    });
+
+    it('starts no journal read after a read that was under way when the upgrade started', async () => {
+      const dir = behind('past-upgrade-during');
+      await source.connect(dir);
+      const stop = source.subscribe(() => undefined);
+      await counted('past-upgrade-during', 2);
+      writeFileSync(join(dir, 'hold-list'), '');
+      rewrite(dir, 'tasks.json', lists(listed('r2')).live);
+      const lists2 = () => calls(dir).filter((c) => c === 'task list --json').length;
+      const before = lists2();
+      writeFileSync(join(dir, '.ai', 'state'), 'changed');
+      await until(() => lists2() > before);
+      expect(await source.upgrade('past-upgrade-during')).toEqual({ state: 'started' });
+      rmSync(join(dir, 'hold-list'));
+      await until(() => upgrades(dir) > 0);
+      // Jig is replacing its own scripts: nothing but the upgrade runs until it ends.
+      await delay(300);
+      expect(metrics(dir)).toBe(1);
+      writeFileSync(join(dir, 'go'), '');
+      await done('past-upgrade-during');
+      stop();
     });
   });
 });

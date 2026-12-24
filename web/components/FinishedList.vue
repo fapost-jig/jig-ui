@@ -6,7 +6,7 @@
   import type { FINISHED_WRITES } from '@/lib/finished';
   import FinishedRows from './FinishedRows.vue';
 
-  /** The finished tasks Jig still keeps, in a dialog the board's button opens, found by a word of the id or the goal. */
+  /** The finished tasks, in a dialog the board's button opens, found by a word of the id or the goal. */
   defineProps<{
     /** How many the board counts, for the title while they are read. */
     count: number;
@@ -28,7 +28,7 @@
     <DialogContent class="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 sm:max-w-4xl">
       <DialogHeader class="pr-8">
         <DialogTitle>{{ count }} finished {{ count === 1 ? 'task' : 'tasks' }}</DialogTitle>
-        <DialogDescription>Closed, abandoned and archived tasks Jig still keeps, the latest first.</DialogDescription>
+        <DialogDescription>Closed, abandoned and archived tasks, the latest first.</DialogDescription>
       </DialogHeader>
       <Input
         v-model="query"

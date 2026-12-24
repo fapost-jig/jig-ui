@@ -41,7 +41,7 @@ one line that brings its own (the install flow). Jig works exactly as before wit
 - `server/jig/` — JigClient: the project's Jig version against `MIN_JIG_VERSION`, this machine's own Jig and the
   newest released by `jig version --json` of the `jig` on PATH, run outside any project (`readMachineJig`, Jig 0.46.0,
   adr-20261118-the-header-shows-the-machines-jig), the JSON
-  reads `jig status` (what needs the person), `jig task list`, `jig queue list` and `jig spec list`
+  reads `jig status` (what needs the person), `jig task list`, `jig metrics` (the tasks whose workspace is gone), `jig queue list` and `jig spec list`
   (feature-specs), a task's documents `jig task artifacts` and `jig task artifact read`
   (adr-20261030-a-task-document-is-shown-as-written), and the writes `jig queue move`, `jig queue set --priority`, `jig queue request`
   and `cancel` (a pause), `jig task pause` (a task nobody started), `jig task new` and `jig task resume`, `jig task set <id>
@@ -65,7 +65,7 @@ one line that brings its own (the install flow). Jig works exactly as before wit
   (convention-jig-client).
 - `server/source/` — the ProjectSource port (`project-source.ts`: the workspace, the connected ids
   (`connected`), one project as the workspace shows it (`project`), the Jig projects under a folder (`scan`, walked
-  by `scan.ts`), a project's live tasks, its finished tasks on demand (`finished`), one task in full, a live task's documents (`artifacts`, `artifact`), the settings (`settings`), the knowledge waiting for a decision (`knowledge`, `knowledgeDiff`, `knowledgeText`), connect, disconnect, subscribe to changes, and the writes `move`,
+  by `scan.ts`), a project's live tasks, its finished tasks on demand, those of Jig's journal too (`finished`), one task in full, a live task's documents (`artifacts`, `artifact`), the settings (`settings`), the knowledge waiting for a decision (`knowledge`, `knowledgeDiff`, `knowledgeText`), connect, disconnect, subscribe to changes, and the writes `move`,
   `prioritise`, `moveEpic`, `prioritiseEpic`, `requestPause`, `cancelPause`, `pause`, `resume`, `close` and `fileTask`, a person's writes on a task `act`, `depend` and `undepend`, a person's steps on staging `landOnStaging`, `promote` and `requestReview`, with the forge's `reviewers`, a person's merge `merge`, with the forge's `prStatus`, `housekeeping`, `refresh` and `ackStaging`, `setSetting` and `unsetSetting`, `addItem`, `moveItem` and `fileItem`, `decideKnowledge`, `planUpgrade`, `upgrade` and
   `dismissUpgrade`, `land` and `landAll`, and the machine's runs `machine`, `selfUpdate`, `upgradeAll` and `dismissUpgradeAll`, and the machine's Jig
   `machineJig`, read from the `jig` on PATH outside any project, adr-20261118-the-header-shows-the-machines-jig) and its local adapter (`local.ts`), which holds the

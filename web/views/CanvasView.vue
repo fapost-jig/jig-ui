@@ -947,13 +947,15 @@
 
     <CanvasSection
       title="FinishedRows"
-      note="closed with its pull request merged; abandoned; archived without a goal — each with Jig's offers in its menu; a write under way; the read under way; none left; a read that failed, with Read again"
+      note="closed with its pull request merged; abandoned; archived without a goal — each with Jig's offers in its menu; three whose workspace is gone, in Jig's trash until a day, no longer kept, and moved there with the day unknown; a write under way; the read under way; none left; the older ones not listed, with and without others; a read that failed, with Read again"
     >
       <div class="flex flex-col gap-3">
-        <FinishedRows :read="{ state: 'ready', tasks: finished, revision: 1 }" class="border" />
-        <FinishedRows :read="{ state: 'ready', tasks: finished, revision: 1 }" pending="pr-template" class="border" />
+        <FinishedRows :read="{ state: 'ready', tasks: finished, older: 'listed', revision: 1 }" class="border" />
+        <FinishedRows :read="{ state: 'ready', tasks: finished, older: 'listed', revision: 1 }" pending="pr-template" class="border" />
         <FinishedRows class="border" />
-        <FinishedRows :read="{ state: 'ready', tasks: [], revision: 1 }" class="border" />
+        <FinishedRows :read="{ state: 'ready', tasks: [], older: 'listed', revision: 1 }" class="border" />
+        <FinishedRows :read="{ state: 'ready', tasks: finished.slice(0, 2), older: 'unread', revision: 1 }" class="border" />
+        <FinishedRows :read="{ state: 'ready', tasks: [], older: 'unread', revision: 1 }" class="border" />
         <FinishedRows :read="{ id: 'jig-ui', state: 'unreadable', code: 'timeout' }" class="border" />
       </div>
     </CanvasSection>

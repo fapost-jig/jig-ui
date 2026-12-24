@@ -40,8 +40,8 @@ and cuts nothing from it (`readProject` in `server/source/local.ts`). A press on
 it, opens that spec on the Specs view as a press on Specs and a choice in its list would, the sort and filters kept in the address;
 a spec the project's spec list does not name (not in the checkout) is named with nothing to press, since the Specs
 view would show another (`specOpens` in `web/lib/sift.ts`). Finished
-tasks are not on the board: a button above it with their count opens the list of those Jig still
-keeps in a dialog with a search (`web/components/FinishedList.vue`, rows in `FinishedRows.vue`, its words from
+tasks are not on the board: a button above it with their count opens the list of them
+in a dialog with a search (`web/components/FinishedList.vue`, rows in `FinishedRows.vue`, its words from
 `web/lib/finished.ts`). Beside the project's name, in every
 view, **Refresh** and **Housekeeping** run the card's writes: a spinner on the button while one runs, its report a toast
 (`web/components/ChoreReports.vue`; a result goes by itself, an error stays until closed, and Housekeeping's toast
@@ -179,24 +179,29 @@ done, or moving.
 - The order of the columns is not the order of the rules: what waits for the person comes first
   (maintainer, task `design-system`, 2026-10-18).
 - The board's read holds only how many finished tasks there are (`hidden` of `jig task list`, less
-  `archived`), which keeps the button's number, and a project's change signal, without reading them.
+  `archived`), which keeps the button's number, and a project's change signal, without reading them. To it the adapter adds the tasks
+  of Jig's journal whose workspace is gone (`jig metrics --json`, Jig 1.1.0), read in the background so that the board never
+  waits for them (`readPast` in `server/source/local.ts`): the number may follow the board by a second or two.
   The list holds what `jig task list --status consolidated` and `--status abandoned` return, and `--status archived` too, read
   through `GET /api/projects/:id/finished` when the person opens it and on each change while it is
-  open; it is kept nowhere, and its failure is the list's own (a line and Read again), never the
+  open, with the journal's tasks beside them, a workspace before the journal's line of the same task; it is kept nowhere,
+  and its failure is the list's own (a line and Read again), never the
   project's `unreadable`. A refresh on a change keeps a shown list over one torn read
   (`unreadable` or `incompatible`) and believes the next, as the server holds the project's read
   (`settleFinished` in `web/lib/finished.ts`); opening the list and Read again are believed at once,
-  being reads the person asked for. That leaves: a closed task until housekeeping sees its branch merged — a task of an epic, the epic on
+  being reads the person asked for. The journal's failure is not the list's: it shows what Jig keeps and says the older ones
+  could not be listed (`older: 'unread'`), held once over a list that has them, as a torn read is. Jig keeps a workspace so: a closed task's until housekeeping sees its branch merged — a task of an epic, the epic on
   the default branch — and moves its workspace to trash (one with no branch, or none seen merged,
   stays), an abandoned one for `housekeeping.abandoned_ttl` (14 days by default). An archived task
   (an abandoned one past that time, one nobody touched for `housekeeping.stale_after`,
-  or one put away by hand) is in the list, since the page can bring it back (adr-20261118-a-person-writes-on-a-task-from-its-page). Each row is the
-  id, closed, abandoned or archived, the goal, the pull request and the day Jig last changed the task, the
+  or one put away by hand) is in the list, since the page can bring it back (adr-20261118-a-person-writes-on-a-task-from-its-page). A task whose workspace is gone has no goal in the journal: its row says the day it was filed and until which
+  day Jig's trash has it, and offers nothing. Each row is the
+  id, class, closed, abandoned or archived, the goal, the pull request and the day Jig last changed the task, the
   latest first; a finished task has no details. Its ⋯ menu holds what Jig offers on it —
   **Bring back**, **Close its roadmap item**, **Archive** — sent with the revision of the list's read; the
   toast says Jig's note or its refusal. A finished task's write reports in a toast above the dialog. The dialog starts closed on every
   visit, and closes when the last finished task leaves; nothing remembers it. An empty read under
-  a count above zero — housekeeping between the two reads — says Jig keeps none now.
+  a count above zero — housekeeping between the two reads — says Jig lists none now.
 
 ## Decisions and rejected alternatives
 
@@ -229,7 +234,12 @@ done, or moving.
   wish, hidden by default — rejected for a toggle on the count that opens a list (the maintainer's
   choice): Jig forgets a closed task once housekeeping sees it merged (an epic's, once the epic
   lands), so a column would hold the latest closed tasks and the abandoned ones, which is no
-  history; the merged pull requests are. Reading
+  history; the merged pull requests are. *(Amended by task `finished-tasks-after-housekeeping`, 2026-12-24: the owner read the
+  shrinking list as lost work — 3 of 47 closed tasks were left in it — so the list takes the rest from the journal Jig keeps
+  for `housekeeping.extract_ttl`, 180 days. The count stays off the board's own reads: `jig metrics` took 0.3 to 1.7 s in the
+  projects measured. It is read once for each time of the last housekeeping and number of kept tasks, not for each
+  revision, which every Jig write raises; the number is in the key because Jig writes the time as housekeeping starts and moves
+  the workspaces after. Opening a document from the trash is left out: Jig has no read of its trash.)* Reading
   them on demand, through a route of their own — first rejected for `--all` in the board's read (no
   new route and no Jig run of its own), then taken as the note below foresaw (task
   `closed-tasks-on-demand`, 2026-11-05, the maintainer's request): on a real project `--all` answered

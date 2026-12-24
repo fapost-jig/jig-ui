@@ -236,10 +236,16 @@ export const board: Column[] = [
 /** A board with no live task. */
 export const emptyBoard: Column[] = board.map((c) => ({ ...c, cards: [] }));
 
-/** Closed with its pull request merged, abandoned with none, and one archived without a goal; each with what Jig offers on it. */
+/**
+ * Closed with its pull request merged, abandoned with none, and one archived without a goal, each with what Jig offers on
+ * it; then two whose workspace is gone, one still in Jig's trash and one it no longer keeps.
+ */
 export const finished: FinishedTask[] = [
   {
     id: 'file-backlog-task',
+    class: 'T2',
+    createdAt: '2026-10-22',
+    gone: null,
     status: 'consolidated',
     goal: 'File a minimal backlog task from the page.',
     updatedAt: '2026-10-25',
@@ -248,13 +254,59 @@ export const finished: FinishedTask[] = [
   },
   {
     id: 'pr-template',
+    class: 'T0',
+    createdAt: '2026-10-15',
+    gone: null,
     status: 'abandoned',
     goal: 'A pull request template.',
     updatedAt: '2026-10-17',
     pullRequest: null,
     offers: ['archive', 'drop-item'],
   },
-  { id: 'old-spike', status: 'archived', goal: null, updatedAt: '2026-10-12', pullRequest: null, offers: ['unarchive'] },
+  {
+    id: 'old-spike',
+    status: 'archived',
+    class: null,
+    createdAt: '2026-09-30',
+    goal: null,
+    updatedAt: '2026-10-12',
+    pullRequest: null,
+    offers: ['unarchive'],
+    gone: null,
+  },
+  {
+    id: 'resume-from-page',
+    status: 'consolidated',
+    class: 'T3',
+    createdAt: '2026-10-05',
+    goal: null,
+    updatedAt: '2026-10-11',
+    pullRequest: { url: 'https://github.com/fapost-lab/jig-ui/pull/31', state: null },
+    offers: [],
+    gone: { trash: { day: '2026-10-18', over: false } },
+  },
+  {
+    id: 'first-board-columns',
+    status: 'consolidated',
+    class: 'T1',
+    createdAt: '2026-10-01',
+    goal: null,
+    updatedAt: '2026-10-02',
+    pullRequest: null,
+    offers: [],
+    gone: { trash: { day: '2026-10-09', over: true } },
+  },
+  {
+    id: 'theme-switch',
+    status: 'consolidated',
+    class: 'T2',
+    createdAt: '2026-09-28',
+    goal: null,
+    updatedAt: '2026-10-01',
+    pullRequest: { url: 'https://github.com/fapost-lab/jig-ui/pull/12', state: null },
+    offers: [],
+    gone: { trash: null },
+  },
 ];
 
 export const columns = [

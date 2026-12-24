@@ -14,6 +14,7 @@ import {
   housekeeping,
   housekeepingSummary,
   JigRefusal,
+  JOURNAL_JIG_VERSION,
   JigShapeError,
   landTask,
   mergePr,
@@ -43,6 +44,10 @@ import {
   ackStaging,
   readOwnStaging,
   readFinishedTasks,
+  readPastTasks,
+  readPastTasksInTurn,
+  trashedUntil,
+  type PastTask,
   depend as dependOn,
   undepend as undependOn,
   writeTask,
@@ -137,6 +142,14 @@ type Read = {
   details: TaskDetails[];
   specs: ProjectSpecs;
   revision: number | null;
+  /**
+   * Set where the project's Jig has a journal of ended tasks. `kept` is how many finished tasks Jig keeps a workspace
+   * of; `key` changes when the journal may have a task more that it does not keep, so it is worth reading again.
+   */
+  journal?: {
+    kept: number;
+    key: string;
+  };
 };
 
 type Live = TaskSummary & { status: Task['status'] };
@@ -155,13 +168,29 @@ const UPGRADE_ALL_AT_ONCE = 3;
 const FINISHED_WRITES = ['archive', 'unarchive', 'drop-item'] as const;
 
 /** A finished task as the list of them shows it, with the writes Jig offers on it. */
-const gone = (t: Finished): FinishedTask => ({
+const fromWorkspace = (t: Finished): FinishedTask => ({
   id: t.id,
   status: t.status,
   offers: FINISHED_WRITES.filter((w) => t.actions.some((a) => a.id === w && a.offered)),
+  class: t.class,
+  createdAt: t.createdAt,
   goal: t.goal,
   updatedAt: t.updatedAt,
   pullRequest: t.pullRequest && { url: t.pullRequest.url, state: t.pullRequest.state },
+  gone: null,
+});
+
+/** A task of Jig's journal as the list shows it: nothing that needs its workspace is offered on it. */
+const fromJournal = (t: PastTask, trashTtl: string | null, now: Date): FinishedTask => ({
+  id: t.id,
+  status: t.status,
+  offers: [],
+  class: t.class,
+  createdAt: t.createdAt,
+  goal: null,
+  updatedAt: t.closedAt,
+  pullRequest: t.prUrl === null ? null : { url: t.prUrl, state: null },
+  gone: { trash: trashedUntil(t.closedAt, trashTtl, now) },
 });
 
 const offers = (t: Live, action: string): boolean => t.actions.some((a) => a.id === action && a.offered);
@@ -347,6 +376,8 @@ async function readProject(project: Project): Promise<Read> {
   };
   // The oldest of the reads the board is made of: a write against it is refused if anything was written after any of them.
   const revision = Math.min(status.revision, list.revision, queue.revision);
+  // The list of finished tasks holds the archived ones too: the page brings them back from there.
+  const kept = list.finished + list.archived;
   // A gate Jig lists but does not offer the person is the agent's: neither the count nor the task's page shows it.
   const attention = personsAttention(status.attention, (id) => live.some((t) => t.id === id && offers(t, 'approve-gate')));
   return {
@@ -369,8 +400,8 @@ async function readProject(project: Project): Promise<Read> {
     tasks: {
       state: 'ready',
       tasks: live.map((t) => card(t, queued.get(t.id), waiting)),
-      // The list of finished tasks holds the archived ones too: the page brings them back from there.
-      finishedCount: list.finished + list.archived,
+      // With the journal's tasks once they are read, when the adapter keeps the read (`withPast`).
+      finishedCount: kept,
       stagingFlow,
       revision,
     },
@@ -382,6 +413,8 @@ async function readProject(project: Project): Promise<Read> {
       revision: Math.min(revision, specs.revision),
     },
     revision,
+    // Housekeeping writes its time as it starts and moves the workspaces after, so how many Jig keeps is in the key too.
+    journal: supports(jigVersion, JOURNAL_JIG_VERSION) ? { kept, key: `${list.housekeepingRanAt ?? ''} ${kept}` } : undefined,
   };
 }
 
@@ -462,6 +495,16 @@ interface Entry {
   upgrade?: UpgradeRun;
   /** The writes, and the on-demand reads (a task's documents, the settings, the finished tasks), under way: an upgrade starts once they have ended. */
   writes: Set<Promise<unknown>>;
+  /**
+   * The tasks of Jig's journal that the board's count adds to the ones Jig keeps, read in the background and kept over a
+   * failed read; `key` is the read's they were read for.
+   */
+  past?: {
+    key: string;
+    ids: Set<string>;
+  };
+  /** A background read of the journal is under way: one at a time. */
+  readingPast?: boolean;
   /** What the last read of the finished tasks offered on each: a write on one runs only when it is there. */
   finished?: Map<string, FinishedTask['offers']>;
   /**
@@ -549,6 +592,12 @@ export function localSource(
   /** A read as the page shows it: `forgeLive` is the adapter's to say, not Jig's version's. */
   const withForge = (entry: Entry, read: Read): Read =>
     read.view.state === 'ready' ? { ...read, view: { ...read.view, forgeLive: forgeLive(entry) } } : read;
+  /** A read with the journal's tasks counted among the finished ones; one that is live on the board again is not. */
+  const withPast = (entry: Entry, read: Read): Read => {
+    if (!read.journal || read.tasks.state !== 'ready') return read;
+    for (const task of read.tasks.tasks) entry.past?.ids.delete(task.id);
+    return { ...read, tasks: { ...read.tasks, finishedCount: read.journal.kept + (entry.past?.ids.size ?? 0) } };
+  };
   /** The forge round under way: the next tick does not start another beside it. */
   let asking = false;
   /** Counts the times following started; a read that finishes after a stop belongs to none. */
@@ -592,8 +641,10 @@ export function localSource(
       do {
         entry.dirty = false;
         const was = entry.readIn;
+        const read = await readProject(entry.project);
+        // Taken just before the read is kept: the journal's count may have landed while Jig ran.
         const before = JSON.stringify(entry.shown);
-        settle(entry, withForge(entry, await readProject(entry.project)));
+        settle(entry, withPast(entry, withForge(entry, read)));
         // Compared only with a read of this following, checked once the read is in: one from before
         // it, or from a following that ended meanwhile, was never shown through this one.
         const changed = following() && was === session && JSON.stringify(entry.shown) !== before;
@@ -603,9 +654,47 @@ export function localSource(
         if (following() && entries.get(entry.project.id) === entry && (news || changed)) {
           signal({ id: entry.project.id, revision: entry.shown?.revision ?? null });
         }
+        readPast(entry);
       } while (entry.dirty);
     })().finally(() => (entry.reading = undefined));
     return entry.reading;
+  }
+
+  /**
+   * Reads Jig's journal in the background when what the project shows says it may hold tasks not yet counted. Nothing
+   * waits for it but an upgrade, which finds it among the writes; its failure is silent and the next read tries again.
+   */
+  function readPast(entry: Entry): void {
+    const key = entry.shown?.journal?.key;
+    // Asked again once a slot is free: an upgrade may have started, or the project been disconnected, meanwhile.
+    const wanted = () => entry.upgrade?.state !== 'running' && entries.get(entry.project.id) === entry;
+    if (key === undefined || entry.past?.key === key || entry.readingPast || !wanted()) return;
+    entry.readingPast = true;
+    const run: Promise<void> = readPastTasksInTurn(entry.project.path, wanted)
+      .then((tasks) => {
+        entry.readingPast = false;
+        if (!tasks) return;
+        entry.past = { key, ids: new Set(tasks.map((t) => t.id)) };
+        showPast(entry);
+        readPast(entry);
+      })
+      .catch(() => {
+        entry.readingPast = false;
+      })
+      .finally(() => entry.writes.delete(run));
+    entry.writes.add(run);
+  }
+
+  /** Counts the journal just read in what the project shows, and signals when the number there changed. */
+  function showPast(entry: Entry): void {
+    const shown = entry.shown;
+    if (!shown || shown.tasks.state !== 'ready') return;
+    const count = shown.tasks.finishedCount;
+    entry.shown = withPast(entry, shown);
+    if (entry.shown.tasks.state !== 'ready' || entry.shown.tasks.finishedCount === count) return;
+    if (following() && entry.readIn === session && entries.get(entry.project.id) === entry) {
+      signal({ id: entry.project.id, revision: entry.shown.revision });
+    }
   }
 
   function signal(change: Change): void {
@@ -1063,7 +1152,7 @@ export function localSource(
    */
   async function onDemand<T>(
     id: string,
-    read: (root: string) => Promise<T>,
+    read: (root: string, jigVersion: string) => Promise<T>,
     taskId?: string,
     /** The action Jig must offer on that task in the last read, for a read the action is. */
     action?: string,
@@ -1089,7 +1178,7 @@ export function localSource(
     const entry = entryOf(project);
     // Jig replaces its own scripts while it upgrades (adr-20261027-upgrading-a-project-runs-in-the-background).
     if (entry.upgrade?.state === 'running') return { id, state: 'unreadable', code: 'upgrading' };
-    const run = read(project.path);
+    const run = read(project.path, jigVersion);
     const held = run.then(
       () => {},
       () => {},
@@ -1164,16 +1253,38 @@ export function localSource(
       };
     },
     async finished(id) {
-      const answer = await onDemand(id, (root) => readFinishedTasks(root));
+      const answer = await onDemand(id, async (root, jigVersion) => {
+        const journal = supports(jigVersion, JOURNAL_JIG_VERSION);
+        // All are waited for, as `readFinishedTasks` waits for its runs: an upgrade must find no Jig still running.
+        const [list, ended, settings] = await Promise.allSettled([
+          readFinishedTasks(root),
+          journal ? readPastTasks(root) : null,
+          journal ? readSettings(root) : null,
+        ]);
+        // Only the lists' failure is the read's: without the journal the list is what Jig keeps.
+        if (list.status === 'rejected') throw list.reason;
+        const setting = settings.status === 'fulfilled' ? settings.value?.keys.find((k) => k.key === 'housekeeping.trash_ttl') : undefined;
+        return {
+          list: list.value,
+          journal: ended.status === 'fulfilled' ? ended.value : null,
+          older: !journal ? ('none' as const) : ended.status === 'fulfilled' ? ('listed' as const) : ('unread' as const),
+          trashTtl: setting?.value ?? setting?.default ?? null,
+        };
+      });
       if (answer?.state !== 'ready') return answer;
-      // Named no task, the read is never `null`.
-      const read = answer.read ?? { tasks: [], revision: 0 };
-      const tasks = read.tasks
+      // Named no task, the read is `null` only when Jig refused the lists as `not-found`: an empty list then.
+      const read = answer.read ?? { list: { tasks: [], revision: 0 }, journal: null, older: 'none' as const, trashTtl: null };
+      const kept = read.list.tasks
         .filter((t): t is Finished => t.status === 'consolidated' || t.status === 'abandoned' || t.status === 'archived')
-        .map(gone);
+        .map(fromWorkspace);
+      // A task Jig still keeps a workspace of is shown from it, whatever the journal says.
+      const ids = new Set(kept.map((t) => t.id));
+      const now = new Date();
+      const older = (read.journal ?? []).filter((t) => !ids.has(t.id)).map((t) => fromJournal(t, read.trashTtl, now));
+      const tasks = [...kept, ...older].sort((a, b) => (a.id < b.id ? -1 : 1));
       const entry = entries.get(id);
       if (entry) entry.finished = new Map(tasks.map((t) => [t.id, t.offers]));
-      return { state: 'ready', tasks, revision: read.revision };
+      return { state: 'ready', tasks, older: read.older, revision: read.list.revision };
     },
     async artifacts(id, taskId) {
       const answer = await onDemand(id, (root) => readArtifacts(root, taskId), taskId);

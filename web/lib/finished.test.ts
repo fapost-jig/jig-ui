@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Finished } from '../api';
-import { finished, type FinishedTask, latestFirst, noFinished, settleFinished } from './finished';
+import { finished, type FinishedTask, goneLine, latestFirst, noFinished, settleFinished } from './finished';
 
 const task = (more: Partial<FinishedTask> = {}): FinishedTask => ({
   id: 'fix-typo',
@@ -9,6 +9,9 @@ const task = (more: Partial<FinishedTask> = {}): FinishedTask => ({
   updatedAt: '2026-10-24',
   pullRequest: null,
   offers: [],
+  class: 'T1',
+  createdAt: '2026-10-20',
+  gone: null,
   ...more,
 });
 
@@ -34,6 +37,35 @@ describe('finished', () => {
   });
 });
 
+describe('goneLine', () => {
+  it('says nothing for a task whose workspace Jig keeps', () => {
+    expect(goneLine(task())).toBeUndefined();
+  });
+
+  it("says when it was filed, and until which day Jig's trash has it", () => {
+    expect(goneLine(task({ gone: { trash: { day: '2026-12-29', over: false } } }))).toBe(
+      "Filed 2026-10-20 · in Jig's trash until 2026-12-29",
+    );
+    expect(goneLine(task({ gone: { trash: { day: '2026-12-29', over: true } } }))).toBe(
+      'Filed 2026-10-20 · Jig no longer keeps its documents',
+    );
+  });
+
+  it('leaves out a filing day Jig does not have', () => {
+    expect(goneLine(task({ createdAt: null, gone: { trash: { day: '2026-12-29', over: false } } }))).toBe(
+      "In Jig's trash until 2026-12-29",
+    );
+    expect(goneLine(task({ createdAt: null, gone: { trash: { day: '2026-12-29', over: true } } }))).toBe(
+      'Jig no longer keeps its documents',
+    );
+  });
+
+  it('says only that it went to the trash when the day is not known', () => {
+    expect(goneLine(task({ gone: { trash: null } }))).toBe("Filed 2026-10-20 · moved to Jig's trash");
+    expect(goneLine(task({ createdAt: null, gone: { trash: null } }))).toBe("Moved to Jig's trash");
+  });
+});
+
 describe('latestFirst', () => {
   it('puts the latest finished first, keeps Jig’s order within a day, and a task without a day last', () => {
     const tasks = [
@@ -48,8 +80,11 @@ describe('latestFirst', () => {
 
 describe('noFinished', () => {
   it('says why there is no list, and nothing when there is one', () => {
-    expect(noFinished({ state: 'ready', tasks: [task()], revision: 1 })).toBeUndefined();
-    expect(noFinished({ state: 'ready', tasks: [], revision: 1 })).toContain('no finished tasks');
+    expect(noFinished({ state: 'ready', tasks: [task()], older: 'listed', revision: 1 })).toBeUndefined();
+    expect(noFinished({ state: 'ready', tasks: [], older: 'listed', revision: 1 })).toContain('no finished tasks');
+    expect(noFinished({ state: 'ready', tasks: [], older: 'none', revision: 1 })).toContain('no finished tasks');
+    // Those it could not list may be there: the list says that instead of saying there are none.
+    expect(noFinished({ state: 'ready', tasks: [], older: 'unread', revision: 1 })).toBeUndefined();
     expect(noFinished({ id: 'x', state: 'unreadable', code: 'failed' })).toBe('Jig could not list the finished tasks.');
     expect(noFinished({ id: 'x', state: 'unreadable', code: 'timeout' })).toContain('in time');
     expect(noFinished({ id: 'x', state: 'unreadable', code: 'upgrading' })).toContain('being upgraded');
@@ -59,7 +94,7 @@ describe('noFinished', () => {
 });
 
 describe('settleFinished', () => {
-  const ready = { id: 'p', state: 'ready', tasks: [task()], revision: 1 } as Finished;
+  const ready = { id: 'p', state: 'ready', tasks: [task()], older: 'listed', revision: 1 } as Finished;
   const unreadable = { id: 'p', state: 'unreadable', code: 'failed' } as Finished;
   const incompatible = { id: 'p', state: 'incompatible', jigVersion: '9.0.0' } as Finished;
 
@@ -69,6 +104,13 @@ describe('settleFinished', () => {
 
   it('holds a ready list over one incompatible read', () => {
     expect(settleFinished(ready, incompatible, false)).toEqual({ shown: ready, held: true });
+  });
+
+  it('holds a list with the older tasks over one read that could not list them, and believes the next', () => {
+    const without = { ...ready, tasks: [], older: 'unread' } as Finished;
+    expect(settleFinished(ready, without, false)).toEqual({ shown: ready, held: true });
+    expect(settleFinished(ready, without, true)).toEqual({ shown: without, held: false });
+    expect(settleFinished(undefined, without, false)).toEqual({ shown: without, held: false });
   });
 
   it('believes the second torn read in a row', () => {

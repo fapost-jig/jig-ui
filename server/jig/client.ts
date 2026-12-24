@@ -119,6 +119,8 @@ async function ran(root: string, args: string[], platform: NodeJS.Platform, time
       ? run(await bash(platform), ['-c', `. ${argv.map((_, i) => `"$JIG_UI_ARG_${i}"`).join(' ')}`], {
           cwd: root,
           timeout,
+          // `execFile` stops at 1 MB, which `jig metrics` passes in a project with some hundreds of tasks behind it.
+          maxBuffer: Infinity,
           env: { ...env, ...Object.fromEntries(argv.map((arg, i) => [`JIG_UI_ARG_${i}`, arg])) },
         })
       : leading(await bash(platform), argv, root, env, timeout);
@@ -752,13 +754,22 @@ const TaskRow = z
   });
 export type TaskSummary = z.output<typeof TaskRow>;
 
-/** `hidden` is what the selection left out; from Jig 0.37.0, which has `archived`, the archived ones among them. */
+/**
+ * `hidden` is what the selection left out; from Jig 0.37.0, which has `archived`, the archived ones among them.
+ * `housekeeping` is Jig's last run in the clone, `null` before the first.
+ */
 const TaskList = z
-  .object({ tasks: z.array(TaskRow), hidden: count, archived: count.optional() })
-  .transform(({ tasks, hidden, archived = 0 }) => ({
+  .object({
+    tasks: z.array(TaskRow),
+    hidden: count,
+    archived: count.optional(),
+    housekeeping: z.object({ ran_at: maybe.optional() }).nullable().optional(),
+  })
+  .transform(({ tasks, hidden, archived = 0, housekeeping }) => ({
     tasks,
     finished: hidden - archived,
     archived,
+    housekeepingRanAt: housekeeping?.ran_at ?? null,
   }));
 
 /** The project's live tasks and how many finished ones Jig left out of them, without reading those (`jig task list --json`). */
@@ -772,6 +783,8 @@ export async function readTasks(
   finished: number;
   /** The archived ones left out, from Jig 0.37.0; 0 from an older one, which counts them in `finished`. */
   archived: number;
+  /** When housekeeping last ran in the clone, `null` when it never did. */
+  housekeepingRanAt: string | null;
 }> {
   const { revision, data } = await inReadSlot(() => readJson(root, ['task', 'list'], platform));
   return { revision, ...parsed(TaskList, data) };
@@ -800,6 +813,91 @@ export async function readFinishedTasks(
     tasks: answers.flatMap((answer) => parsed(TaskList, answer.data).tasks).sort((a, b) => (a.id < b.id ? -1 : 1)),
     // A write on one of them carries the oldest: a write after any of the reads makes it stale.
     revision: Math.min(...answers.map((answer) => answer.revision)),
+  };
+}
+
+/** The first Jig with a journal of the tasks that ended, which `jig metrics --json` reads. */
+export const JOURNAL_JIG_VERSION = '1.1.0';
+
+/** A task of the journal; what Jig did not know when it wrote its line is `null`. */
+const PastRow = z.object({
+  task: text,
+  live: z.boolean(),
+  class: maybe,
+  status: maybe,
+  created: maybe,
+  /** The day housekeeping moved its workspace to the trash. */
+  closed: maybe,
+  pr_url: maybe,
+});
+
+const ENDED = ['consolidated', 'abandoned', 'archived'] as const;
+
+const PastList = z.object({ tasks: z.array(PastRow) }).transform(({ tasks }) =>
+  tasks.flatMap((t) => {
+    const status = ENDED.find((s) => s === t.status);
+    // A live one has a workspace, which the task lists report.
+    return t.live || !status
+      ? []
+      : [
+          {
+            id: t.task,
+            status,
+            class: t.class,
+            createdAt: t.created,
+            closedAt: t.closed,
+            prUrl: t.pr_url || null,
+          },
+        ];
+  }),
+);
+
+/** A task that ended and whose workspace is gone, as Jig's journal keeps it: it has no goal. */
+export type PastTask = z.output<typeof PastList>[number];
+
+/**
+ * The ended tasks of the journal whose workspace Jig no longer keeps (`jig metrics --json`, Jig 1.1.0), for
+ * `housekeeping.extract_ttl`. A read on demand: it takes no board slot.
+ */
+export async function readPastTasks(root: string, platform: NodeJS.Platform = process.platform): Promise<PastTask[]> {
+  return parsed(PastList, (await readJson(root, ['metrics'], platform)).data);
+}
+
+/**
+ * `readPastTasks` for the board's count, made in one of the board's read slots. `wanted` is asked once the slot is free:
+ * `null`, Jig not run, when the read is no longer to be made.
+ */
+export function readPastTasksInTurn(
+  root: string,
+  wanted: () => boolean,
+  platform: NodeJS.Platform = process.platform,
+): Promise<PastTask[] | null> {
+  return inReadSlot(async () => (wanted() ? readPastTasks(root, platform) : null));
+}
+
+/**
+ * The last day the workspace of a task closed on `closed` (`YYYY-MM-DD`) is still in Jig's trash, `over` once it has
+ * passed by `now`, or `null` when the day or `ttl` (`housekeeping.trash_ttl`, such as `7d` or `36h`) is not known. Jig
+ * deletes a trash day when its age in whole days is greater than the ttl, itself cut to whole days.
+ */
+export function trashedUntil(
+  closed: string | null,
+  ttl: string | null,
+  now: Date,
+): {
+  day: string;
+  over: boolean;
+} | null {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(closed ?? '');
+  const duration = /^(\d+)([dhms]?)$/.exec(ttl ?? '');
+  if (!day || !duration) return null;
+  const seconds = { d: 86_400, h: 3_600, m: 60, s: 1 }[duration[2] || 'd'] as number;
+  const days = Math.trunc((Number(duration[1]) * seconds) / 86_400);
+  const last = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]) + days);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return {
+    day: `${last.getFullYear()}-${two(last.getMonth() + 1)}-${two(last.getDate())}`,
+    over: now >= new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1),
   };
 }
 

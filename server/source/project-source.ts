@@ -403,14 +403,18 @@ export interface TaskDetails extends Task {
 }
 
 /**
- * A task that is closed, abandoned or archived, as long as Jig keeps its workspace: housekeeping moves a closed one's to
- * trash once it sees it merged, an abandoned one's after a while.
+ * A task that is closed, abandoned or archived. Housekeeping moves a closed one's workspace to Jig's trash once it sees
+ * it merged, and archives an abandoned one after a while; once a workspace is gone, only Jig's journal says of it what it was (Jig 1.1.0).
  */
 export interface FinishedTask {
   id: string;
   status: 'consolidated' | 'abandoned' | 'archived';
   /** The writes the page runs on it that Jig offers now. */
   offers: ('archive' | 'unarchive' | 'drop-item')[];
+  class: string | null;
+  /** The day it was filed. */
+  createdAt: string | null;
+  /** `null` too for a task whose workspace is gone: the journal keeps no goal. */
   goal: string | null;
   /** The day Jig last changed the task, which for a finished one is the day it finished. */
   updatedAt: string | null;
@@ -418,9 +422,19 @@ export interface FinishedTask {
     url: string;
     state: string | null;
   } | null;
+  /**
+   * Set once its workspace is gone: nothing that needs it is offered. `trash` is the last day it is in Jig's trash and
+   * whether that day has passed, `null` when it is not known.
+   */
+  gone: {
+    trash: {
+      day: string;
+      over: boolean;
+    } | null;
+  } | null;
 }
 
-/** A project's live tasks, how many finished ones Jig still keeps and the revision a write based on them carries, or why it cannot be read. */
+/** A project's live tasks, how many finished ones Jig keeps or has in its journal and the revision a write based on them carries, or why it cannot be read. */
 export type ProjectTasks =
   | {
       state: 'ready';
@@ -432,11 +446,16 @@ export type ProjectTasks =
     }
   | NotReady;
 
-/** The finished tasks Jig still keeps, read on demand; or why they cannot be read, which says nothing of the project's own read. */
+/** The finished tasks, those Jig keeps and those of its journal, read on demand; or why they cannot be read, which says nothing of the project's own read. */
 export type ProjectFinished =
   | {
       state: 'ready';
       tasks: FinishedTask[];
+      /**
+       * Whether the tasks Jig no longer keeps a workspace of are among them: `unread` when its journal could not be
+       * read, `none` when the project's Jig has no journal.
+       */
+      older: 'listed' | 'unread' | 'none';
       /** The revision a write on one of them carries. */
       revision: number;
     }
