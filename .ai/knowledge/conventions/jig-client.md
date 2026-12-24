@@ -32,10 +32,12 @@ Why:      a change of Jig's contract must be a change here and in its contract t
 The minimum Jig the package reads is `MIN_JIG_VERSION` in `server/jig/client.ts` — 0.48.0, the first Jig that
 prints a spec's documents and its `summary` (adr-20261125-a-specs-documents-are-shown-as-written). A project on an older
 Jig is `unsupported` (never read, whatever it could offer) and the page tells to run `jig upgrade` in it; no read or write
-has a version gate of its own, but one. `FORGE_REFRESH_JIG_VERSION`, 1.1.0, gates `refreshForge`
+has a version gate of its own, but two. `FORGE_REFRESH_JIG_VERSION`, 1.1.0, gates `refreshForge`
 (`jig refresh --forge --json`, under the forge timeout; its `outcome` is `written`, `unavailable` or `none`, its `message`
 cut of paths): the timer of adr-20261216-forge-facts-are-asked-on-a-timer-while-the-page-is-open only asks a project
-whose Jig has it, since raising the minimum to 1.1.0 would leave every older project unread. The other version is
+whose Jig has it, since raising the minimum to 1.1.0 would leave every older project unread. `JOURNAL_JIG_VERSION`, 1.1.0 too, gates
+`readPastTasks` for the same reason: an older Jig has no journal of the tasks whose workspace is gone, and its project
+lists its finished tasks without them (task `finished-tasks-after-housekeeping`). A version of another Jig is
 `MACHINE_VERSION_JIG_VERSION`, 0.46.0, for the machine's own `jig` on PATH, whose `version --json` the header reads. `jig` runs as `bash .ai/scripts/jig`; on Windows the bash is Git's,
 found from `git --exec-path` (`<git>/mingw64/libexec/git-core` → `<git>/bin/bash.exe`), never a
 `bash` on PATH, which may be WSL's. It is asked once per process; a failed ask is not kept.
@@ -61,7 +63,8 @@ before Jig 0.46.0, where the item counted everyone's commits, and never its `ack
 (adr-20261118-mark-as-known-carries-the-count-the-person-saw); `staging-unpromoted`'s `staging` of another shape is not
 read. From Jig 0.46.0 the items `pull-request-waiting` and `pull-request-was-open` are read with the forge cache's
 `pull_request` as `taskPullRequest` (`null` while the cache has no entry) and the ids of the actions Jig offers on them
-as `offers` — never a command or a withheld action's reason; an older Jig's item is its texts alone. A task row's
+as `offers` — never a command or a withheld action's reason; an older Jig's item is its texts alone. A task list's
+`housekeeping`, whose `ran_at` tells when the journal is worth reading again, is read as `null` when absent. A task row's
 `shipping` (`{since}`, its ship waiting for CI to merge it itself) is read as `null` when absent (adr-20261119-a-person-merges-a-tasks-pull-request-and-asks-where-it-stands-from-the-card). The schema reads 0.45.0 into 0.46.0's shape — for a task on staging or parked, with no
 `promotion`, the state, CI and `fetched_at` become the promotion's, without a link — so nothing past `server/jig/` tells the two apart
 (adr-20261117-on-the-staging-flow-review-and-on-staging-are-columns).
@@ -89,7 +92,11 @@ A task-list read runs Jig's JSON task listing, the live tasks only, checks the e
 `TaskList` schema — the status among Jig's own words — and returns typed tasks and the count of finished ones left out
 (`hidden`, less `archived`, which counts those among the hidden). The finished tasks themselves are
 `readFinishedTasks`: `--status` takes one status, so a run for each — consolidated, abandoned and archived — and any one's failure fails the read; its revision is the oldest of theirs,
-which a write from the list carries. A task document's read (`readArtifact`) answers its envelope's revision too: an
+which a write from the list carries. The finished tasks whose workspace housekeeping moved to the trash are `readPastTasks`
+(`jig metrics --json`, its `live: false` rows; only the id, class, status, days and pull request are read, since the rest is
+costs): Jig's journal has no goal and no document of them. Its `closed` is the day the workspace went to the trash, so the
+last day there is `closed` plus `housekeeping.trash_ttl` (`trashedUntil`), worked out and never read from the trash itself. It
+is a UTC day where Jig names the trash folder by the local one, so near midnight the day shown may be one off. A task document's read (`readArtifact`) answers its envelope's revision too: an
 approval of a design carries the oldest of its documents', so one rewritten since is refused. Jig's refusal throws `JigRefusal` with its code
 (an unknown code is `failed`, so a code the page tells apart is in the client's `CODES` with a test
 that it arrives as itself — `already-filed` reached the page as `failed` until task `release-0-7-0`); an envelope of another shape throws `JigShapeError`, which the
@@ -98,7 +105,7 @@ test over a fixture in `server/jig/fixtures/`. Each Jig run of a read, `--versio
 30 s (`TIMEOUT_MS`); a run Node stops at the limit throws `JigRefusal('timeout')`, not `failed`,
 so the page can say Jig was slow rather than that it refused. 10 s ran out with several projects
 read at once, each four Jig runs of about 1 s on an idle machine (task `read-timeout`). The board's
-reads — `jigVersion`, `readStatus`, `readTasks`, `readQueue`, `readSpecs` — share `READS_AT_ONCE` (4) slots on the
+reads — `jigVersion`, `readStatus`, `readTasks`, `readQueue`, `readSpecs`, and the journal's for the count, `readPastTasksInTurn` — share `READS_AT_ONCE` (4) slots on the
 machine, first come first served, and a read's limit starts when its run does, not while it waits: 13 projects read at
 once made some 50 runs, and a large project's `task list` (35 s) ran past 30 s competing with them (task
 `read-concurrency`). Raising the limit again was rejected: it kept the pile-up. Writes and reads on demand (a task's

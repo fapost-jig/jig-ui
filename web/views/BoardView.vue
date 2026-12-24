@@ -84,7 +84,10 @@
 
   const param = { id: encodeURIComponent(props.id) };
 
-  /** How many finished tasks Jig still keeps; the tasks are read only when the person asks, and hidden on every visit. */
+  /**
+   * How many finished tasks there are, those Jig keeps and those of its journal; the tasks are read only when the person
+   * asks, and hidden on every visit.
+   */
   const finishedCount = computed(() => (typeof board.value === 'object' && board.value.state === 'ready' ? board.value.finishedCount : 0));
   const showFinished = ref(false);
   // With the last one gone the toggle goes too; the next one to finish is not shown unasked.

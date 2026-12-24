@@ -51,6 +51,8 @@ checkout or a hand edit (Jig's `schemas/json.md`). So the files are watched, and
   `spec list --json` (~0.1 s, feature-specs), and since task `staging-columns-without-tasks` a project with no task
   listed, also `config keys --json`, for its flow — and, off the staging flow, a project with an
   item about a task's pull request, for its `agent.git` (adr-20261119-a-person-merges-a-tasks-pull-request-and-asks-where-it-stands-from-the-card).
+  Since task `finished-tasks-after-housekeeping` a project on Jig 1.1.0 or later also runs `metrics --json` (0.3 to 1.7 s) in the
+  background, only after a housekeeping run or when the number of finished tasks Jig keeps changed (feature-board).
 - **A rescan must come less often than a read takes.** A rescan that lands during a read sets it to
   run once more, so with `rescanMs` below a read's duration the reads never end and a caller
   waiting for the first read of a following waits for good. 60 s against a read of ~1–2 s (Windows'

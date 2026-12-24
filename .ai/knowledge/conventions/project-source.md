@@ -52,10 +52,10 @@ Callers (`board/`, and `http/` for task details and the change stream) depend on
 The port is `ProjectSource` in `server/source/project-source.ts` — the workspace, the connected ids
 (`connected()`, read from the registry without running Jig) and one project as the workspace shows it
 (`project(id)`), for a page that lists the projects before their reads land, a project's
-live tasks, how many finished ones Jig still keeps and whether it is on Jig's staging flow (`tasks(id)`, for the board;
+live tasks, how many finished ones it has, those of Jig's journal included once a background read has them, and whether it is on Jig's staging flow (`tasks(id)`, for the board;
 the flow from its tasks, or, with none listed, from `config keys`), those finished tasks (`finished(id)`,
 read through Jig at each call and kept nowhere, so a failure stays its own answer and never becomes the project's state —
-only what Jig offered on each, in memory, for a write from that list), one live task in full (`task(id, taskId)`, with
+only what Jig offered on each, in memory, for a write from that list, and the journal's ids for the count), one live task in full (`task(id, taskId)`, with
 the revision of its board read), a task's documents (`artifacts(id, taskId)`, and one as it
 is written, `artifact(id, taskId, kind)`, read through Jig at each call), its specs
 (`specs(id)`, and a spec's document as written, `specText(id, spec, kind)`, read through Jig at each

@@ -388,12 +388,37 @@ describe('/api/projects and /api/workspace', () => {
 
   it("serves a project's finished tasks, its state when it is not readable, and 404 for an unknown id", async () => {
     expect(await (await call('GET', '/api/projects/ready/finished')).json()).toEqual({
-      finished: { state: 'ready', tasks: [], revision: 1 },
+      finished: { state: 'ready', tasks: [], older: 'none', revision: 1 },
     });
     const unreadable = await (await call('GET', '/api/projects/broken/finished')).text();
     expect(JSON.parse(unreadable)).toEqual({ finished: { id: 'broken', state: 'unreadable', code: 'failed' } });
     expectNoPath(unreadable);
     expect((await call('GET', '/api/projects/nobody/finished')).status).toBe(404);
+  });
+
+  it('serves a finished task whose workspace is gone, and that the older ones could not be listed, as the source says them', async () => {
+    const finished: ProjectFinished = {
+      state: 'ready',
+      older: 'unread',
+      revision: 1,
+      tasks: [
+        {
+          id: 'gone',
+          status: 'consolidated',
+          offers: [],
+          class: 'T2',
+          createdAt: '2026-12-18',
+          goal: null,
+          updatedAt: '2026-12-22',
+          pullRequest: { url: 'https://github.com/o/r/pull/4', state: null },
+          gone: { trash: { day: '2026-12-29', over: false } },
+        },
+      ],
+    };
+    const source = { ...localSource(join(webRoot, 'config')), finished: () => Promise.resolve(finished) };
+    const served = createApp({ port: PORT, token: TOKEN, source, webRoot });
+    const res = await served.request('/api/projects/ready/finished', { headers: { host: HOST, cookie: COOKIE } });
+    expect(await res.json()).toEqual({ finished });
   });
 
   it("serves a project's specs, its state when it is not readable, and 404 for an unknown id", async () => {
@@ -1183,7 +1208,7 @@ describe('/api/projects/:id/specs/items', () => {
 
   const noted: Written = { state: 'written', note: 'agent.git is commit: pushing spec/shop is yours' };
 
-  function faked(outcome: Written | undefined, finished: ProjectFinished = { state: 'ready', tasks: [], revision: 1 }) {
+  function faked(outcome: Written | undefined, finished: ProjectFinished = { state: 'ready', tasks: [], older: 'none', revision: 1 }) {
     const sent: unknown[][] = [];
     const source: ProjectSource = {
       ...localSource(join(webRoot, 'items-config')),
