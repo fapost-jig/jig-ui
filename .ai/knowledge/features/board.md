@@ -16,7 +16,7 @@ paths:
   - web/components/SpecMark.vue
   - web/lib/fold.ts
 summary: Board columns from Jig's task state, first rule wins, shown Needs you first; Board and List views; why Needs you is read from state, not attention
-reviewed_at: 2026-12-18
+reviewed_at: 2026-12-24
 ---
 # Board
 
@@ -160,8 +160,8 @@ done, or moving.
 - "New task" above the board opens a dialog that files a task with an id and a one-line goal (`jig task new <id>
   --goal <goal>`, `POST /api/projects/:id/tasks`); it shows in Backlog once Jig wrote it. No
   revision: a new id overwrites nothing (adr-20261022-filing-a-task-carries-no-revision). An id
-  Jig has — a finished task's too, which only the list of finished tasks shows — is refused with a line saying
-  so; the button waits while a request is on its way, so a double click files once. Class,
+  Jig has — a finished task's too while its workspace is kept, which only the list of finished tasks shows; not one
+  only the journal still names — is refused with a line saying so; the button waits while a request is on its way, so a double click files once. Class,
   domains and a longer description stay with the terminal or the agent that starts the task.
 - A bar above Board and List sorts and filters every column at once (`web/components/BoardFilter.vue`,
   the decisions in `web/lib/sift.ts`): sort by the queue's order (the default), priority or class,

@@ -8,11 +8,28 @@ Stable releases run with `npx @fapost/jig-ui`; what is under **Unreleased** is o
 
 ## Unreleased
 
+## 1.1.0 — 2026-12-24
+
+Nothing is asked of you to upgrade: Jig UI 1.1.0 still needs Jig 0.48.0 and Node.js 24.
+
+### What's new
+
 - **Finished tasks stay in the list after housekeeping.** With Jig 1.1.0 or later in the project, the count and the list
   of finished tasks hold the closed tasks of Jig's journal too, so they no longer drop once housekeeping has moved their
   workspaces to the trash. Such a task shows its class, filing day, the day it left and its pull request, without a
   goal and without actions, and until which day Jig's trash still has it. Every row now shows the task's class.
   ([The board](/projects#the-board))
+
+### Fixed
+
+- **A card tells you where an autopilot run's pull request stands.** Once a run at its last stage has a pull request, the
+  card names that pull request's state in place of *consolidate*: *waits for CI*; *CI green*, *CI red* or *CI pending*;
+  *pull request open* where the project has no CI; *pull request merged* or *pull request closed*. An open one that conflicts with its base says
+  *conflicting* too. ([The board](/projects#the-board))
+- **The list of finished tasks is whole in a narrow window and on a phone.** Each task's pull request and day are shown
+  there too, under its id, instead of being left out. ([The board](/projects#the-board))
+- **On Windows, a large project's answers from Jig are read whole.** An answer over 1 MB, such as a long list of tasks, is
+  no longer cut off.
 
 ## 1.0.0 — 2026-12-18
 

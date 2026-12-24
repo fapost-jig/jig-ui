@@ -230,8 +230,9 @@ A card does not expand. From top to bottom it shows:
   fuchsia when the task goes into the spec's epic — for a task nobody started yet, while that epic is open. Click it to
   open the spec on **Specs**; a spec that is not in this checkout is only named;
 - **the goal**, up to four lines. Click it to open the task's page;
-- **one status line** with an icon: the autopilot's stage (*Autopilot · review*), *Waits for &lt;task&gt;*, paused, a gate
-  waiting or answered, or staging;
+- **one status line** with an icon: the autopilot's stage (*Autopilot · review*) — once a run at its last stage has a
+  pull request, that pull request's state instead, such as *Autopilot · CI green* —, *Waits for &lt;task&gt;*, paused, a
+  gate waiting or answered, or staging;
 - **a footer**: the priority as a badge, `P0` and `P1` red, `P2` orange, lower ones grey, and the class as one, `T3`
   and `T4` violet; the pull request as a chip such as `#123` with a dot for its CI — green, red, blue while it runs,
   hollow when Jig has not heard yet (run Housekeeping) —; and when the task last changed: today, yesterday, or *N days
@@ -309,8 +310,8 @@ link to the board with them opens it the same way.
 **New task** above the board opens a dialog with a form: an id and a goal of one line. **File it** runs
 `jig task new <id> --goal <goal>` in the project, and the task appears in **Backlog** once Jig
 has written it. An id is letters, digits, `.`, `_` and `-`, not starting with `.` or `-`. An id the
-project already has is refused — a finished task's too, though only the list of finished tasks
-shows it.
+project already has is refused — a finished task's too, while Jig keeps its workspace, though only the
+list of finished tasks shows it.
 
 The rest of a task — its class, domains, a longer description — is set in the terminal, or by
 the agent that starts it.
@@ -630,7 +631,7 @@ Jig refuses edits when:
 - an earlier edit of the spec still waits where this one cannot follow: an epic was
   opened or finished since, or edits that never reached the remote sit above a pull request closed
   unmerged, or above edits the remote no longer has. Jig's line says what to do.
-- the id given to a new task is a finished task's: choose another id. An archived
+- the id given to a new task is that of a finished task whose workspace Jig still keeps: choose another id. An archived
   task's id is marked too, at once, without reading the finished tasks.
 - the item already names a task on the spec's branch, for example one filed in another clone: the page says so in a line of its own and shows the roadmap as it is now.
 
