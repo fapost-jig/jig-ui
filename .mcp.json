@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "reel": {
+      "command": "reel",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

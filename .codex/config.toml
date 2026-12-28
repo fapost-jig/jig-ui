@@ -1,0 +1,5 @@
+# reel:begin
+[mcp_servers.reel]
+command = "reel"
+args = ["mcp"]
+# reel:end
