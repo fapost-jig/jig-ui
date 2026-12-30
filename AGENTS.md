@@ -152,6 +152,27 @@ new class requires.
   not this rule — they are gitignored, they never leave the machine, and their reader is
   the person at the human gate. A design nobody else will read is worth writing in the
   language its reader thinks in.
+- A task is created in the tracker's `JU` project and filed in Jig only when it is taken into work.
+  Here this goes before the "File the work as a unit" row of *Jig first* and the filing steps of the
+  skills.
+  - **Created:** a card with a plain title, a line or two of description, the full text attached as
+    `task.md`, and a priority (P0 Show-stopper, P1 Critical, P2 Major, P3 Normal, P4 and P5 Minor), in
+    the state `Backlog`. No `jig task new`, no queue entry.
+  - **Taken into work:** `jig task new JU-<n>-<name> --from <the card's task.md>`, its priority with
+    `jig queue set`, then `jig task start`; the card goes to `In Progress`. The number in the id
+    is what puts `JU-<n>` in the commit and the pull request.
+  - **Closed, in the same step as in Jig:** `status consolidated` moves the card to `Done`;
+    `jig task abandon` moves it to `Won't fix`, `Obsolete` or `Duplicate`, whichever the reason is,
+    with the reason as a comment. A pause moves it to `Paused`, a resume back to `In Progress`. Jig does
+    not touch the tracker, so whoever runs the command moves the card.
+  - **What to take next:** `jig queue next` knows only what is filed in Jig, so compare its answer with
+    the `Backlog` cards that have no Jig task; the higher priority goes first, the queue's on a tie.
+  - **Filed in Jig without a number** (filed before 2026-12-30, or by Jig itself): it
+    keeps its id until it is taken into work. Then file it again under its card's number (the card's
+    title ends with the old id; create the card if there is none) with the same description, priority,
+    dependencies and `Spec:` line, abandon the old one with the new id as the reason (the card stays
+    open: it is the new task's), and for a task of a spec point its roadmap item at the new id. Never
+    renumber the queue in bulk.
 - Task-specific notes belong in `.ai/workspace/tasks/<id>/` (gitignored). They never
   become repository documentation by themselves.
 - Completion is proven by evidence: run `.ai/scripts/jig verify` before declaring done.
